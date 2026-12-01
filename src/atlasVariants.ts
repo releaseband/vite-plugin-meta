@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { Ext } from './types';
+import { type Entry, getNumbers, parseAtlas, setNumbers, stringifyAtlas } from './atlasParser';
 
 export type AtlasVariant = {
 	readonly name: string;
@@ -26,76 +26,9 @@ export type ScaledAtlas = {
 	readonly pages: ReadonlyArray<AtlasPage>;
 };
 
-type Field = {
-	readonly prefix: string;
-	readonly key: string;
-	readonly separator: string;
-	readonly values: Array<string>;
-};
-
-type Entry = {
-	readonly kind: 'page' | 'region';
-	readonly name: string;
-	readonly fields: Array<Field>;
-};
-
-type Line = string | Entry;
-
-const FIELD_PATTERN = /^(\s*)([a-zA-Z]+)(\s*:\s*)(.*)$/;
-
 export function variantFileName(fileName: string, variant: string): string {
 	const ext = path.posix.extname(fileName);
 	return `${fileName.slice(0, fileName.length - ext.length)}@${variant}${ext}`;
-}
-
-function parseField(line: string): Field | null {
-	const match = FIELD_PATTERN.exec(line);
-	if (!match) return null;
-	const [, indent = '', key = '', colon = ':', rawValue = ''] = match;
-	return {
-		prefix: `${indent}${key}${colon}`,
-		key,
-		separator: /,\s+/.test(rawValue) ? ', ' : ',',
-		values: rawValue.split(',').map((value) => value.trim()),
-	};
-}
-
-function parseAtlas(text: string): Array<Line> {
-	const lines: Array<Line> = [];
-	let current: Entry | null = null;
-	let expectPage = true;
-
-	text.split(/\r?\n/).forEach((line) => {
-		if (!line.trim()) {
-			lines.push(line);
-			current = null;
-			expectPage = true;
-			return;
-		}
-		const field = current ? parseField(line) : null;
-		if (current && field) {
-			current.fields.push(field);
-			return;
-		}
-		current = { kind: expectPage ? 'page' : 'region', name: line, fields: [] };
-		expectPage = false;
-		lines.push(current);
-	});
-
-	return lines;
-}
-
-function getNumbers(entry: Entry, key: string): Array<number> | null {
-	const field = entry.fields.find((item) => item.key === key);
-	if (!field) return null;
-	const numbers = field.values.map(Number);
-	return numbers.some(Number.isNaN) ? null : numbers;
-}
-
-function setNumbers(entry: Entry, key: string, numbers: ReadonlyArray<number>): void {
-	const field = entry.fields.find((item) => item.key === key);
-	if (!field) return;
-	field.values.splice(0, field.values.length, ...numbers.map(String));
 }
 
 function isRotated(entry: Entry): boolean {
@@ -168,15 +101,6 @@ function scaleRegion(entry: Entry, scale: number, page: AtlasPage): void {
 	});
 }
 
-function stringifyAtlas(lines: ReadonlyArray<Line>): string {
-	return lines
-		.flatMap((line) => {
-			if (typeof line === 'string') return [line];
-			return [line.name, ...line.fields.map((field) => `${field.prefix}${field.values.join(field.separator)}`)];
-		})
-		.join('\n');
-}
-
 export function scaleAtlas(text: string, scale: number, variant: string): ScaledAtlas {
 	const lines = parseAtlas(text);
 	const pages = new Array<AtlasPage>();
@@ -201,98 +125,4 @@ export function getAtlasPageNames(text: string): ReadonlyArray<string> {
 	return parseAtlas(text)
 		.filter((line): line is Entry => typeof line !== 'string' && line.kind === 'page')
 		.map((entry) => entry.name);
-}
-
-export const variantImageFormats: ReadonlyArray<Ext> = [Ext.avif, Ext.webp, Ext.png];
-
-export const requiredVariants: ReadonlyArray<string> = [
-	ORIGINAL_VARIANT,
-	...defaultAtlasVariants.map(({ name }) => name),
-];
-
-export function isVariantFile(fileName: string): boolean {
-	return /@[a-z]+\.[^.]+$/i.test(path.posix.basename(fileName.replace(/\\/g, '/')));
-}
-
-type VariantAsset = {
-	readonly url: string;
-	readonly atlasFile?: string;
-	readonly variants: boolean;
-};
-
-function toAsset(value: unknown): VariantAsset | null {
-	if (typeof value === 'string') return value.endsWith('.json') ? { url: value, variants: false } : null;
-	if (!value || typeof value !== 'object') return null;
-	const record = value as Record<string, unknown>;
-	if (typeof record.url !== 'string') return null;
-	return {
-		url: record.url,
-		atlasFile: typeof record.atlasFile === 'string' ? record.atlasFile : undefined,
-		variants: record.variants === true,
-	};
-}
-
-function collectAssets(value: unknown, result: Array<VariantAsset>): Array<VariantAsset> {
-	if (Array.isArray(value)) {
-		value.forEach((item) => {
-			const asset = toAsset(item);
-			if (asset) result.push(asset);
-			else collectAssets(item, result);
-		});
-		return result;
-	}
-	if (value && typeof value === 'object') Object.values(value).forEach((item) => collectAssets(item, result));
-	return result;
-}
-
-function cleanUrl(url: string): string {
-	return url.split('?')[0] ?? url;
-}
-
-function atlasBase(asset: VariantAsset): string {
-	const url = cleanUrl(asset.url);
-	const dir = url.slice(0, url.lastIndexOf('/') + 1);
-	const base = asset.atlasFile ? `${dir}${asset.atlasFile}` : url;
-	return base.slice(0, base.lastIndexOf('.'));
-}
-
-function pageFiles(page: string): ReadonlyArray<string> {
-	const ext = path.posix.extname(page).toLowerCase();
-	if (ext !== Ext.png) return [page];
-	const name = page.slice(0, page.length - ext.length);
-	return variantImageFormats.map((format) => `${name}${format}`);
-}
-
-function checkVariant(
-	asset: VariantAsset,
-	variant: string,
-	exists: (relativePath: string) => boolean,
-	read: (relativePath: string) => string
-): ReadonlyArray<string> {
-	const atlas = `${atlasBase(asset)}@${variant}.atlas`;
-	if (!exists(atlas)) {
-		return exists(variantFileName(cleanUrl(asset.url), variant)) ? [] : [`${asset.url} → @${variant}`];
-	}
-	const dir = atlas.slice(0, atlas.lastIndexOf('/') + 1);
-	return getAtlasPageNames(read(atlas))
-		.flatMap((page) => pageFiles(`${dir}${page}`))
-		.filter((file) => !exists(file))
-		.map((file) => `${asset.url} → ${file}`);
-}
-
-export function findMissingVariants(
-	configs: ReadonlyArray<unknown>,
-	exists: (relativePath: string) => boolean,
-	read: (relativePath: string) => string,
-	variants: ReadonlyArray<string> = requiredVariants
-): ReadonlyArray<string> {
-	const assets = configs.flatMap((config) => collectAssets(config, []));
-	const variantAtlases = new Set(assets.filter((asset) => asset.variants).map(atlasBase));
-	const mixed = assets
-		.filter((asset) => !asset.variants && variantAtlases.has(atlasBase(asset)))
-		.map((asset) => `${asset.url} → атлас подключён и с variants, и без`);
-	const missing = assets
-		.filter((asset) => asset.variants)
-		.flatMap((asset) => variants.flatMap((variant) => checkVariant(asset, variant, exists, read)));
-	return [...missing, ...mixed];
 }
