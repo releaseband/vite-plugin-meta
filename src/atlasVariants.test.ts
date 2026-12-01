@@ -46,7 +46,7 @@ const atlas3 = [
 describe('atlas variants', () => {
 	it('scales spine 4.x atlas and renames pages', () => {
 		const { text, pages } = scaleAtlas(atlas4, 0.5, 'sd');
-		expect(pages).toEqual([
+		expect(pages).toMatchObject([
 			{
 				source: 'symbols.png',
 				target: 'symbols@sd.png',

@@ -132,7 +132,8 @@ export default class AtlasVariantsProcess {
 								page.width,
 								page.height,
 								pageFormats(formats, path.extname(page.target)),
-								page.pma
+								page.pma,
+								page.regions
 							)
 						)
 					);

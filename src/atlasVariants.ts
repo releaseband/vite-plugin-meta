@@ -9,9 +9,21 @@ export type AtlasVariant = {
 
 export const ORIGINAL_VARIANT = 'hd';
 
-export const ATLAS_VARIANTS_CACHE_VERSION = 'v1';
+export const ATLAS_VARIANTS_CACHE_VERSION = 'v3';
 
 export const defaultAtlasVariants: ReadonlyArray<AtlasVariant> = [{ name: 'sd', scale: 0.5 }];
+
+export type Rect = {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+};
+
+export type AtlasRegion = {
+	readonly from: Rect;
+	readonly to: Rect;
+};
 
 export type AtlasPage = {
 	readonly source: string;
@@ -19,6 +31,7 @@ export type AtlasPage = {
 	readonly width: number;
 	readonly height: number;
 	readonly pma: boolean;
+	readonly regions: Array<AtlasRegion>;
 };
 
 export type ScaledAtlas = {
@@ -47,6 +60,7 @@ function scalePage(entry: Entry, scale: number, variant: string): AtlasPage {
 		width: Math.max(1, Math.round(width * scale)),
 		height: Math.max(1, Math.round(height * scale)),
 		pma: pmaField?.values[0] === 'true',
+		regions: [],
 	};
 	setNumbers(entry, 'size', [page.width, page.height]);
 	return page;
@@ -69,6 +83,12 @@ function scaleRegion(entry: Entry, scale: number, page: AtlasPage): void {
 	const [newX, newPackedWidth] = scaleEdge(x, packedWidth, scale, page.width);
 	const [newY, newPackedHeight] = scaleEdge(y, packedHeight, scale, page.height);
 	const [newWidth, newHeight] = rotated ? [newPackedHeight, newPackedWidth] : [newPackedWidth, newPackedHeight];
+	if (packedWidth > 0 && packedHeight > 0) {
+		page.regions.push({
+			from: { x, y, width: packedWidth, height: packedHeight },
+			to: { x: newX, y: newY, width: newPackedWidth, height: newPackedHeight },
+		});
+	}
 
 	if (bounds) setNumbers(entry, 'bounds', [newX, newY, newWidth, newHeight]);
 	if (xy) setNumbers(entry, 'xy', [newX, newY]);

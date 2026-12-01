@@ -1,18 +1,72 @@
 import { dirname, extname } from 'node:path';
 import sharp from 'sharp';
 
+import type { AtlasRegion } from './atlasVariants';
 import { checkDir } from './processes';
 import { Ext } from './types';
 
-async function resizeChannels(
-	imagePath: string,
-	width: number,
-	height: number,
-	channels: 'rgb' | 'alpha'
-): Promise<Buffer> {
-	const source = sharp(imagePath).ensureAlpha();
-	const selected = channels === 'rgb' ? source.removeAlpha() : source.extractChannel(3);
-	return selected.resize(width, height, { fit: 'fill', kernel: 'lanczos3' }).raw().toBuffer();
+type RawImage = {
+	readonly data: Buffer;
+	readonly width: number;
+	readonly height: number;
+};
+
+const RESIZE_OPTIONS: sharp.ResizeOptions = { fit: 'fill', kernel: 'lanczos3' };
+
+function fromRaw({ data, width, height }: RawImage): sharp.Sharp {
+	return sharp(data, { raw: { width, height, channels: 4 } });
+}
+
+async function resizeRaw(image: RawImage, width: number, height: number, pma: boolean): Promise<RawImage> {
+	if (!pma) {
+		const data = await fromRaw(image).resize(width, height, RESIZE_OPTIONS).raw().toBuffer();
+		return { data, width, height };
+	}
+	const [rgb, alpha] = await Promise.all([
+		fromRaw(image).removeAlpha().resize(width, height, RESIZE_OPTIONS).raw().toBuffer(),
+		fromRaw(image).extractChannel(3).resize(width, height, RESIZE_OPTIONS).raw().toBuffer(),
+	]);
+	const data = Buffer.alloc(width * height * 4);
+	for (let pixel = 0; pixel < width * height; pixel += 1) {
+		const a = alpha[pixel] ?? 0;
+		data[pixel * 4] = Math.min(rgb[pixel * 3] ?? 0, a);
+		data[pixel * 4 + 1] = Math.min(rgb[pixel * 3 + 1] ?? 0, a);
+		data[pixel * 4 + 2] = Math.min(rgb[pixel * 3 + 2] ?? 0, a);
+		data[pixel * 4 + 3] = a;
+	}
+	return { data, width, height };
+}
+
+async function cropRaw(image: RawImage, { x, y, width, height }: AtlasRegion['from']): Promise<RawImage | null> {
+	const left = Math.max(0, x);
+	const top = Math.max(0, y);
+	const right = Math.min(image.width, x + width);
+	const bottom = Math.min(image.height, y + height);
+	if (right <= left || bottom <= top) return null;
+	const extract = { left, top, width: right - left, height: bottom - top };
+	const data = await fromRaw(image).extract(extract).raw().toBuffer();
+	return { data, width: extract.width, height: extract.height };
+}
+
+function paste(page: RawImage, region: RawImage, left: number, top: number): void {
+	const width = Math.min(region.width, page.width - left);
+	if (width <= 0) return;
+	for (let row = 0; row < region.height && top + row < page.height; row += 1) {
+		const from = row * region.width * 4;
+		region.data.copy(page.data, ((top + row) * page.width + left) * 4, from, from + width * 4);
+	}
+}
+
+async function resizeRegions(page: RawImage, source: RawImage, regions: ReadonlyArray<AtlasRegion>, pma: boolean) {
+	const resized = await Promise.all(
+		regions.map(async ({ from, to }) => {
+			const crop = await cropRaw(source, from);
+			return crop ? { to, image: await resizeRaw(crop, to.width, to.height, pma) } : null;
+		})
+	);
+	resized.forEach((item) => {
+		if (item) paste(page, item.image, item.to.x, item.to.y);
+	});
 }
 
 export async function resizeImage(
@@ -22,36 +76,20 @@ export async function resizeImage(
 	height: number,
 	formats: ReadonlyArray<Ext>,
 	pma = false,
-	isLossLess = false
+	regions: ReadonlyArray<AtlasRegion> = []
 ): Promise<void> {
 	checkDir(dirname(outputPath));
 	const ext = extname(outputPath);
 	try {
-		let resized: sharp.Sharp;
-		if (pma) {
-			const [rgb, alpha] = await Promise.all([
-				resizeChannels(imagePath, width, height, 'rgb'),
-				resizeChannels(imagePath, width, height, 'alpha'),
-			]);
-			const rgba = Buffer.alloc(width * height * 4);
-			for (let pixel = 0; pixel < width * height; pixel += 1) {
-				const a = alpha[pixel] ?? 0;
-				rgba[pixel * 4] = Math.min(rgb[pixel * 3] ?? 0, a);
-				rgba[pixel * 4 + 1] = Math.min(rgb[pixel * 3 + 1] ?? 0, a);
-				rgba[pixel * 4 + 2] = Math.min(rgb[pixel * 3 + 2] ?? 0, a);
-				rgba[pixel * 4 + 3] = a;
-			}
-			resized = sharp(rgba, { raw: { width, height, channels: 4 } });
-		} else {
-			resized = sharp(imagePath).resize(width, height, {
-				fit: 'fill',
-				kernel: 'lanczos3',
-			});
-		}
+		const { data, info } = await sharp(imagePath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+		const source: RawImage = { data, width: info.width, height: info.height };
+		const page = await resizeRaw(source, width, height, pma);
+		await resizeRegions(page, source, regions, pma);
+		const resized = fromRaw(page);
 		const encoders: Record<string, () => sharp.Sharp> = {
-			[Ext.avif]: () => resized.clone().avif({ lossless: isLossLess }),
-			[Ext.webp]: () => resized.clone().webp({ lossless: isLossLess }),
-			[Ext.png]: () => resized.clone().png({ palette: true, compressionLevel: isLossLess ? 0 : 9 }),
+			[Ext.avif]: () => resized.clone().avif({ lossless: false }),
+			[Ext.webp]: () => resized.clone().webp({ lossless: false }),
+			[Ext.png]: () => resized.clone().png({ palette: true, compressionLevel: 9 }),
 			[Ext.jpg]: () => resized.clone().flatten().jpeg({ quality: 90 }),
 			[Ext.jpeg]: () => resized.clone().flatten().jpeg({ quality: 90 }),
 		};
