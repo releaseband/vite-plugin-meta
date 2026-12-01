@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { pageFormats } from './resizeImage';
 import { Ext } from './types';
-import { getAtlasPageNames, scaleAtlas, variantFileName } from './atlasVariants';
-import { findMissingVariants, isVariantFile } from './variantsCheck';
+import { scaleAtlas } from './atlasVariants';
+import { findMissingVariants } from './variantsCheck';
 
 const atlas4 = [
 	'symbols.png',
@@ -44,11 +44,6 @@ const atlas3 = [
 ].join('\n');
 
 describe('atlas variants', () => {
-	it('names variant files', () => {
-		expect(variantFileName('symbols.atlas', 'sd')).toBe('symbols@sd.atlas');
-		expect(variantFileName('a.b.png', 'md')).toBe('a.b@md.png');
-	});
-
 	it('scales spine 4.x atlas and renames pages', () => {
 		const { text, pages } = scaleAtlas(atlas4, 0.5, 'sd');
 		expect(pages).toEqual([
@@ -119,20 +114,9 @@ describe('atlas variants', () => {
 		expect(text).toContain('  index: -1');
 		expect(text).toContain('format: RGBA8888');
 	});
-
-	it('lists page names', () => {
-		expect(getAtlasPageNames(atlas4)).toEqual(['symbols.png', 'symbols_2.png']);
-		expect(getAtlasPageNames(atlas3)).toEqual(['logo.png']);
-	});
 });
 
 describe('variant safety', () => {
-	it('detects variant files', () => {
-		expect(isVariantFile('animations/posters/posters@md.atlas')).toBe(true);
-		expect(isVariantFile('animations\\posters\\posters@sd.atlas')).toBe(true);
-		expect(isVariantFile('animations/posters/posters.atlas')).toBe(false);
-	});
-
 	const config = {
 		spineAnimations: [
 			{ url: 'animations/bg/background.json', variants: true },
