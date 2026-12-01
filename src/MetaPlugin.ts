@@ -1,5 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import {
 	checkDir,
 	convertImage,
@@ -14,6 +15,9 @@ import {
 	transferFile,
 	writeConfig,
 	convertVideo,
+	imageToolVersion,
+	pageFormats,
+	resizeImage,
 } from './processes';
 import {
 	AudioOptimizationOptions,
@@ -27,6 +31,17 @@ import {
 } from './types';
 import { createSoundsConfig, createTexturesConfig, createVideoConfig, getBasePath, replaceRoot } from './helpers';
 import { fileLog } from './utils';
+import {
+	ATLAS_VARIANTS_CACHE_VERSION,
+	defaultAtlasVariants,
+	findMissingVariants,
+	getAtlasPageNames,
+	isVariantFile,
+	ORIGINAL_VARIANT,
+	scaleAtlas,
+	variantFileName,
+	variantImageFormats,
+} from './atlasVariants';
 
 const basicVideoSettings = '-pix_fmt yuv420p -map_metadata -1 -movflags +faststart';
 
@@ -68,6 +83,8 @@ export default class MetaPlugin {
 
 	private videoFiles = new Array<string>();
 
+	private atlasFiles = new Array<string>();
+
 	private trackDuration: Record<string, number> = {};
 
 	private filesHash: Record<string, string> = {};
@@ -93,6 +110,8 @@ export default class MetaPlugin {
 			fileChangeLog: option.fileChangeLog,
 			losslessImages: option.losslessImages,
 			audioOptimization,
+			atlasVariants: option.atlasVariants,
+			atlasVariantScales: option.atlasVariantScales ?? defaultAtlasVariants,
 			exclude: option.exclude?.map((filePath) => filePath.replaceAll('/', path.sep)) ?? [],
 		};
 		this.formats = makeFormats(audioOptimization);
@@ -126,6 +145,12 @@ export default class MetaPlugin {
 		);
 
 		[this.imagesFiles, this.soundsFiles, this.animationsFiles, this.videoFiles] = resultFiles;
+
+		const atlasPatterns = this.option.atlasVariants?.map((folderPath) => new RegExp(folderPath)) ?? [];
+		this.atlasFiles = getFilesPaths(publicDir)
+			.filter((file) => path.extname(file).toLowerCase() === Ext.atlas)
+			.filter((file) => !isVariantFile(file))
+			.filter((file) => atlasPatterns.some((pattern) => pattern.test(file.replace(/\\/g, '/'))));
 
 		if (this.option.selectFilesLog) {
 			console.log(this.imagesFiles, this.soundsFiles, this.animationsFiles, this.videoFiles);
@@ -257,7 +282,11 @@ export default class MetaPlugin {
 		const soundsExt: ReadonlyArray<string> = [Ext.m4a, Ext.mp3, Ext.ogg];
 		const animationsExt: ReadonlyArray<string> = [Ext.gif, Ext.webp, Ext.avif];
 		const videosExt: ReadonlyArray<string> = [Ext.mp4];
-		const jobs = getFilesPaths(this.option.storageDir).map(async (filePath) => {
+		const variantsRoot = this.variantsRoot();
+		const storageFiles = getFilesPaths(this.option.storageDir).filter(
+			(filePath) => !filePath.startsWith(`${variantsRoot}${path.sep}`)
+		);
+		const jobs = storageFiles.map(async (filePath) => {
 			const extname = path.extname(filePath);
 			let newPath = replaceRoot(filePath, this.option.storageDir, this.publicDir, path.sep);
 			if (imagesExt.includes(extname)) {
@@ -303,7 +332,139 @@ export default class MetaPlugin {
 		await this.soundsConversionProcess();
 		await this.animationConversionProcess();
 		await this.videoConversionProcess();
+		await this.atlasVariantsProcess(variantImageFormats);
 		await this.writeHashConfig();
+	}
+
+	public async devVariantsProcess(publicDir: string): Promise<void> {
+		if (!this.option.atlasVariants?.length) return;
+		this.selectFiles(publicDir);
+		await this.loadHashes();
+		await this.atlasVariantsProcess(variantImageFormats);
+		await this.writeHashConfig();
+	}
+
+	public resolveVariantPath(relativePath: string): string | null {
+		if (!this.option.atlasVariants?.length) return null;
+		const variantsRoot = path.resolve(this.variantsRoot());
+		const filePath = path.resolve(variantsRoot, relativePath);
+		if (!filePath.startsWith(`${variantsRoot}${path.sep}`)) return null;
+		return filePath;
+	}
+
+	private variantsRoot(): string {
+		return path.join(this.option.storageDir, Names.variantsDir);
+	}
+
+	private async atlasVariantsProcess(formats: ReadonlyArray<Ext>): Promise<void> {
+		const variantsRoot = this.variantsRoot();
+		const scales = this.option.atlasVariantScales ?? defaultAtlasVariants;
+		const expectedFiles = new Array<string>();
+
+		const jobs = this.atlasFiles.map(async (atlasPath) => {
+			try {
+				const atlasText = await readFile(atlasPath, { encoding: 'utf-8' });
+				const atlasDir = path.dirname(atlasPath);
+				const outputDir = path.dirname(replaceRoot(atlasPath, this.publicDir, variantsRoot, path.sep));
+				const atlasName = path.basename(atlasPath);
+				const pageNames = getAtlasPageNames(atlasText);
+				const hasArtistVariant = (variant: string) =>
+					existsSync(path.join(atlasDir, variantFileName(atlasName, variant)));
+				const writeOriginal = !hasArtistVariant(ORIGINAL_VARIANT);
+				const scaled = scales
+					.filter((variant) => !hasArtistVariant(variant.name))
+					.map((variant) => ({
+						variant,
+						atlas: scaleAtlas(atlasText, variant.scale, variant.name),
+					}));
+
+				const atlasExpected = new Array<string>();
+				if (writeOriginal) atlasExpected.push(path.join(outputDir, variantFileName(atlasName, ORIGINAL_VARIANT)));
+				scaled.forEach(({ variant, atlas }) => {
+					atlasExpected.push(path.join(outputDir, variantFileName(atlasName, variant.name)));
+					atlas.pages.forEach((page) => {
+						const ext = path.extname(page.target);
+						pageFormats(formats, ext).forEach((format) =>
+							atlasExpected.push(path.join(outputDir, page.target.replace(ext, format)))
+						);
+					});
+				});
+				expectedFiles.push(...atlasExpected);
+
+				const pageHashes = await Promise.all(pageNames.map((pageName) => makeHash(path.join(atlasDir, pageName))));
+				const hashKey = `${Names.variantsDir}:${atlasPath}`;
+				const fileHash = [
+					ATLAS_VARIANTS_CACHE_VERSION,
+					await makeHash(atlasPath),
+					...pageHashes,
+					JSON.stringify(scales),
+					formats.join(),
+					imageToolVersion,
+				].join(':');
+				if (this.option.convertLog) console.log(atlasPath, this.filesHash[hashKey], fileHash);
+				if (this.filesHash[hashKey] === fileHash && atlasExpected.every((file) => existsSync(file))) return;
+				if (this.option.fileChangeLog) fileLog(`atlas variants "${atlasPath}" started`);
+
+				await mkdir(outputDir, { recursive: true });
+				if (writeOriginal) {
+					await writeFile(path.join(outputDir, variantFileName(atlasName, ORIGINAL_VARIANT)), atlasText);
+				}
+				await Promise.all(
+					scaled.map(async ({ variant, atlas }) => {
+						await writeFile(path.join(outputDir, variantFileName(atlasName, variant.name)), atlas.text);
+						await Promise.all(
+							atlas.pages.map((page) =>
+								resizeImage(
+									path.join(atlasDir, page.source),
+									path.join(outputDir, page.target),
+									page.width,
+									page.height,
+									pageFormats(formats, path.extname(page.target)),
+									page.pma
+								)
+							)
+						);
+					})
+				);
+				if (this.option.fileChangeLog) fileLog('add', `${atlasPath} variants`);
+				this.filesHash[hashKey] = fileHash;
+			} catch (err) {
+				throw new Error(`atlasVariantsProcess ${atlasPath} failed: \n${String(err)}`);
+			}
+		});
+		await Promise.all(jobs);
+
+		const staleJobs = getFilesPaths(variantsRoot)
+			.filter((filePath) => !expectedFiles.includes(filePath))
+			.map(async (filePath) => {
+				await removeFile(filePath);
+				if (this.option.fileChangeLog) fileLog('remove', filePath);
+			});
+		await Promise.all(staleJobs);
+		Object.keys(this.filesHash)
+			.filter((key) => key.startsWith(`${Names.variantsDir}:`))
+			.filter((key) => !this.atlasFiles.includes(key.slice(Names.variantsDir.length + 1)))
+			.forEach((key) => delete this.filesHash[key]);
+	}
+
+	public checkVariants(dir: string): void {
+		const configs = readdirSync(dir)
+			.filter((file) => path.extname(file).toLowerCase() === '.json')
+			.map((file) => {
+				try {
+					return JSON.parse(readFileSync(path.join(dir, file), 'utf-8')) as unknown;
+				} catch {
+					return null;
+				}
+			});
+		const problems = findMissingVariants(
+			configs,
+			(relativePath) => existsSync(path.join(dir, relativePath)),
+			(relativePath) => readFileSync(path.join(dir, relativePath), 'utf-8')
+		);
+		if (problems.length) {
+			throw new Error(`atlas variants check failed:\n${problems.join('\n')}`);
+		}
 	}
 
 	public async transferProcess(): Promise<void> {
@@ -351,6 +512,13 @@ export default class MetaPlugin {
 			]);
 		});
 		await Promise.all(videoJobs);
+		const variantsRoot = this.variantsRoot();
+		const variantJobs = getFilesPaths(variantsRoot).map(async (filePath) => {
+			const outputPath = replaceRoot(filePath, variantsRoot, this.publicDir, path.sep);
+			checkDir(path.dirname(outputPath));
+			await transferFile(filePath, outputPath);
+		});
+		await Promise.all(variantJobs);
 	}
 
 	public async removeConfig(): Promise<void> {
@@ -360,5 +528,6 @@ export default class MetaPlugin {
 		this.soundsFiles = new Array<string>();
 		this.animationsFiles = new Array<string>();
 		this.videoFiles = new Array<string>();
+		this.atlasFiles = new Array<string>();
 	}
 }

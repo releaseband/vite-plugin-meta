@@ -1,3 +1,4 @@
+import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { Logger, PluginOption } from 'vite';
@@ -11,6 +12,14 @@ export type PluginConfig = {
 	readonly logger: Logger;
 	readonly publicDir: string;
 	readonly outDir: string;
+	readonly base: string;
+};
+
+const variantContentTypes: Readonly<Record<string, string>> = {
+	'.atlas': 'text/plain; charset=utf-8',
+	'.png': 'image/png',
+	'.webp': 'image/webp',
+	'.avif': 'image/avif',
 };
 
 function createError(err: unknown): string {
@@ -42,6 +51,7 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				logger: viteConfig.logger,
 				outDir: viteConfig.build.outDir,
 				publicDir: viteConfig.publicDir.split(sep).at(-1) ?? '',
+				base: viteConfig.base,
 			};
 		},
 		async buildStart() {
@@ -50,9 +60,23 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				plugin.selectFiles(config.publicDir);
 				if (audioDuration) await plugin.audioDurationProcess();
 				await plugin.writeConfig(false, config.publicDir);
+				await plugin.devVariantsProcess(config.publicDir);
 			} catch (err) {
 				config.logger.error(createError(err));
 			}
+		},
+
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const pathname = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
+				if (!/@[a-z]+\.(atlas|png|webp|avif)$/.test(pathname)) return next();
+				const base = config.base.startsWith('/') ? config.base : '/';
+				const relativePath = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.slice(1);
+				const filePath = plugin.resolveVariantPath(relativePath);
+				if (!filePath || !existsSync(filePath)) return next();
+				res.setHeader('Content-Type', variantContentTypes[path.extname(filePath)] ?? 'application/octet-stream');
+				createReadStream(filePath).pipe(res);
+			});
 		},
 
 		async buildEnd() {
@@ -77,6 +101,7 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 			} catch (err) {
 				logger.error(createError(err));
 			}
+			if (convert) plugin.checkVariants(outDir);
 		},
 	};
 };
