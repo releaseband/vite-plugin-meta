@@ -7,5 +7,14 @@ jobs:
   validate-pr-title:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: releaseband/cicd/.github/actions/valide-pr-title@main
+      - name: Validate
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [[ "$ACTOR" == *"[bot]" ]]; then exit 0; fi
+          if [[ ! "$PR_TITLE" =~ ^(PRO|GAMES|RD|GLI|ITSM)-[0-9]+:\ .+$ ]]; then
+            echo "Invalid PR title: $PR_TITLE"
+            echo "Required format: TICKET-123: description"
+            exit 1
+          fi

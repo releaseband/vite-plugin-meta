@@ -1,7 +1,9 @@
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { Logger, PluginOption } from 'vite';
 
+import { isVariantRequest, variantContentType } from './devVariants';
 import MetaPlugin from './MetaPlugin';
 import { buildError, errorStack, greenText, redText } from './utils';
 import { MetaPluginOption } from './types';
@@ -11,6 +13,7 @@ export type PluginConfig = {
 	readonly logger: Logger;
 	readonly publicDir: string;
 	readonly outDir: string;
+	readonly base: string;
 };
 
 function createError(err: unknown): string {
@@ -42,6 +45,7 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				logger: viteConfig.logger,
 				outDir: viteConfig.build.outDir,
 				publicDir: viteConfig.publicDir.split(sep).at(-1) ?? '',
+				base: viteConfig.base,
 			};
 		},
 		async buildStart() {
@@ -50,9 +54,26 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				plugin.selectFiles(config.publicDir);
 				if (audioDuration) await plugin.audioDurationProcess();
 				await plugin.writeConfig(false, config.publicDir);
+				await plugin.devVariantsProcess(config.publicDir);
+				const problems = plugin.devVariantProblems(config.publicDir);
+				if (problems.length) config.logger.warn(`atlas variants check:\n${problems.join('\n')}`);
 			} catch (err) {
 				config.logger.error(createError(err));
 			}
+		},
+
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const pathname = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
+				if (!isVariantRequest(pathname)) return next();
+				const base = config.base.startsWith('/') ? config.base : '/';
+				const relativePath = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.slice(1);
+				const filePath = plugin.resolveVariantPath(relativePath);
+				if (!filePath || !existsSync(filePath)) return next();
+				res.setHeader('Content-Type', variantContentType(filePath));
+				res.setHeader('Content-Length', statSync(filePath).size);
+				createReadStream(filePath).pipe(res);
+			});
 		},
 
 		async buildEnd() {
@@ -77,6 +98,7 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 			} catch (err) {
 				logger.error(createError(err));
 			}
+			if (convert) plugin.checkVariants(outDir);
 		},
 	};
 };

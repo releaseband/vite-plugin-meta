@@ -5,6 +5,7 @@ export const enum Names {
 	hashConfigName = 'files-hash.json',
 	publicDir = 'public',
 	storageDir = 'resourceCache',
+	variantsDir = 'variants',
 }
 
 export const enum Ext {
@@ -18,6 +19,7 @@ export const enum Ext {
 	jpg = '.jpg',
 	jpeg = '.jpeg',
 	wav = '.wav',
+	atlas = '.atlas',
 	mp4 = '.mp4',
 	av1 = '.av1',
 }
@@ -84,5 +86,10 @@ export type MetaPluginOption = {
 	readonly fileChangeLog?: boolean;
 	readonly losslessImages?: string[];
 	readonly audioOptimization?: AudioOptimizationOptions;
+	readonly atlasVariants?: ReadonlyArray<string>;
+	readonly atlasVariantScales?: ReadonlyArray<{
+		readonly name: string;
+		readonly scale: number;
+	}>;
 	readonly exclude: ReadonlyArray<string>;
 };

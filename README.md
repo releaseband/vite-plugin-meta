@@ -51,6 +51,8 @@ file-convert --publicDir public --storageDir resourceCache
 | `storageDir` | `string` | `resourceCache` | Папка, где хранится кеш сконвертированных ассетов. |
 | `exclude` | `string[]` | `[]` | Список файлов из `public`, которые нужно пропустить. Пути указываются относительно `public`. |
 | `losslessImages` | `string[]` | `undefined` | Паттерны путей для картинок, которые нужно сжимать без потерь. |
+| `atlasVariants` | `string[]` | `undefined` | Паттерны путей `.atlas`, для которых собрать варианты `@hd/@md/@sd` (см. ниже). |
+| `atlasVariantScales` | `{ name, scale }[]` | `sd: 0.5` | Имена и масштабы уменьшенных вариантов. |
 | `convert` | `boolean` | `true` | Только для Vite-плагина. Включает конвертацию на build. |
 | `audioDuration` | `boolean` | `true` | Только для Vite-плагина. Включает подсчет длительности аудио. |
 | `selectFilesLog` | `boolean` | `false` | Логирует найденные файлы. |
@@ -59,6 +61,43 @@ file-convert --publicDir public --storageDir resourceCache
 | `optionLog` | `boolean` | `false` | Логирует итоговые параметры плагина. |
 | `publicLog` | `boolean` | `false` | Логирует путь к public-директории. |
 | `fileChangeLog` | `boolean` | `false` | Логирует добавленные и удаленные файлы. |
+
+## Варианты Атласов (sd / md / hd)
+
+Для слабых устройств плагин сам делает уменьшенные копии spine-атласов — без отдельного экспорта от аниматоров.
+По умолчанию два варианта: `hd` (оригинал, обычный режим) и `sd` (×0.5, режим lite).
+
+```ts
+metaPlugin({ atlasVariants: ['public/animations'] });
+```
+
+```bash
+file-convert --atlasVariants public/animations
+```
+
+Для каждого подходящего `name.atlas` рядом с ним в сборке появляются:
+
+- `name@hd.atlas` — копия оригинала, ссылается на исходные страницы;
+- `name@sd.atlas` (и другие из `atlasVariantScales`) — пересчитанные `size/bounds/offsets` (и `xy/size/orig/offset` формата 3.x),
+  страницы переименованы в `page@sd.png`;
+- уменьшенные страницы в `.png`, `.webp`, `.avif` (всегда с потерями, PMA-страницы ресайзятся без повторного
+  домножения альфы).
+
+Отдельные картинки (`.png`, `.jpg`) в тех же папках, если это не страница атласа, получают только `name@sd.*`:
+hd mango грузит из исходного файла и сам выставляет sd-текстуре разрешение 0.5.
+
+Спрайтшиты TexturePacker (`name.json` с `meta.image`) в тех же папках получают `name@hd.json` и `name@sd.json`:
+координаты кадров уменьшаются, а `meta.scale` — тоже, поэтому на экране спрайт того же размера.
+
+Размер аттачментов задаёт скелет, а не атлас, поэтому анимация на экране того же размера — просто мягче.
+Регионы округляются по краям и никогда не выходят за уменьшенную страницу.
+
+В рантайме вариант выбирает mango: `"variants": true` в корне `game.json` включает варианты для spine, спрайтшитов
+и текстур, отдельный ассет отключается через `{ "url": ..., "variants": false }`. Можно и точечно, у ассета `variants: true`, тогда грузится
+`name@hd.atlas` в обычном режиме и `name@sd.atlas` в lite (или по `?resolution=sd`). Качается только один набор.
+
+Кеш — в `resourceCache/variants`, ключ учитывает атлас, страницы, масштабы и форматы. Dev и build
+пользуются одним кешем; в dev варианты раздаёт middleware.
 
 ## Оптимизация Аудио
 

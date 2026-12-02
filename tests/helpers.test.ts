@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { replaceRoot } from './helpers';
+import { replaceRoot } from '../src/helpers';
 
 describe('replaceRoot', () => {
 	it('keeps the previous behaviour for a short relative base/filePath (existing games)', () => {

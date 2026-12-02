@@ -27,6 +27,8 @@ import {
 } from './types';
 import { createSoundsConfig, createTexturesConfig, createVideoConfig, getBasePath, replaceRoot } from './helpers';
 import { fileLog } from './utils';
+import AtlasVariantsProcess from './AtlasVariantsProcess';
+import { defaultAtlasVariants } from './atlasVariants';
 
 const basicVideoSettings = '-pix_fmt yuv420p -map_metadata -1 -movflags +faststart';
 
@@ -78,6 +80,8 @@ export default class MetaPlugin {
 
 	private readonly formats: ReturnType<typeof makeFormats>;
 
+	private readonly variants: AtlasVariantsProcess;
+
 	constructor(option: Partial<MetaPluginOption> = {}) {
 		const audioOptimization = makeAudioOptimization(option.audioOptimization);
 		this.option = {
@@ -93,9 +97,12 @@ export default class MetaPlugin {
 			fileChangeLog: option.fileChangeLog,
 			losslessImages: option.losslessImages,
 			audioOptimization,
+			atlasVariants: option.atlasVariants,
+			atlasVariantScales: option.atlasVariantScales ?? defaultAtlasVariants,
 			exclude: option.exclude?.map((filePath) => filePath.replaceAll('/', path.sep)) ?? [],
 		};
 		this.formats = makeFormats(audioOptimization);
+		this.variants = new AtlasVariantsProcess(this.option);
 
 		if (option.optionLog) console.log(this.option);
 	}
@@ -126,6 +133,8 @@ export default class MetaPlugin {
 		);
 
 		[this.imagesFiles, this.soundsFiles, this.animationsFiles, this.videoFiles] = resultFiles;
+
+		this.variants.selectFiles(publicDir);
 
 		if (this.option.selectFilesLog) {
 			console.log(this.imagesFiles, this.soundsFiles, this.animationsFiles, this.videoFiles);
@@ -257,7 +266,11 @@ export default class MetaPlugin {
 		const soundsExt: ReadonlyArray<string> = [Ext.m4a, Ext.mp3, Ext.ogg];
 		const animationsExt: ReadonlyArray<string> = [Ext.gif, Ext.webp, Ext.avif];
 		const videosExt: ReadonlyArray<string> = [Ext.mp4];
-		const jobs = getFilesPaths(this.option.storageDir).map(async (filePath) => {
+		const variantsRoot = this.variants.root;
+		const storageFiles = getFilesPaths(this.option.storageDir).filter(
+			(filePath) => !filePath.startsWith(`${variantsRoot}${path.sep}`)
+		);
+		const jobs = storageFiles.map(async (filePath) => {
 			const extname = path.extname(filePath);
 			let newPath = replaceRoot(filePath, this.option.storageDir, this.publicDir, path.sep);
 			if (imagesExt.includes(extname)) {
@@ -303,7 +316,28 @@ export default class MetaPlugin {
 		await this.soundsConversionProcess();
 		await this.animationConversionProcess();
 		await this.videoConversionProcess();
+		await this.variants.process(this.filesHash);
 		await this.writeHashConfig();
+	}
+
+	public async devVariantsProcess(publicDir: string): Promise<void> {
+		if (!this.variants.enabled) return;
+		this.selectFiles(publicDir);
+		await this.loadHashes();
+		await this.variants.process(this.filesHash);
+		await this.writeHashConfig();
+	}
+
+	public resolveVariantPath(relativePath: string): string | null {
+		return this.variants.resolvePath(relativePath);
+	}
+
+	public checkVariants(dir: string): void {
+		this.variants.check(dir);
+	}
+
+	public devVariantProblems(publicDir: string): ReadonlyArray<string> {
+		return this.variants.devProblems(publicDir);
 	}
 
 	public async transferProcess(): Promise<void> {
@@ -351,6 +385,7 @@ export default class MetaPlugin {
 			]);
 		});
 		await Promise.all(videoJobs);
+		await this.variants.transfer();
 	}
 
 	public async removeConfig(): Promise<void> {
@@ -360,5 +395,6 @@ export default class MetaPlugin {
 		this.soundsFiles = new Array<string>();
 		this.animationsFiles = new Array<string>();
 		this.videoFiles = new Array<string>();
+		this.variants.clear();
 	}
 }

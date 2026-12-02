@@ -21,6 +21,8 @@ const enum Flags {
 	oggQuality = '--oggQuality',
 	m4aBitrate = '--m4aBitrate',
 	m4aVbrQuality = '--m4aVbrQuality',
+	atlasVariants = '--atlasVariants',
+	atlasVariantScales = '--atlasVariantScales',
 }
 
 export const getParameter = (key: string): string | null => {
@@ -62,6 +64,19 @@ const plugin = new MetaPlugin({
 		m4aBitrate: getParameter(Flags.m4aBitrate) ?? undefined,
 		m4aVbrQuality: getNumberParameter(Flags.m4aVbrQuality),
 	},
+	atlasVariants: getParameter(Flags.atlasVariants)
+		?.split(',')
+		.map((path) => path.trim()),
+	atlasVariantScales: getParameter(Flags.atlasVariantScales)
+		?.split(',')
+		.map((item) => {
+			const [name = '', scale = ''] = item.trim().split(':');
+			const numberScale = Number(scale);
+			if (!name || Number.isNaN(numberScale) || numberScale <= 0 || numberScale >= 1) {
+				throw new Error(`${Flags.atlasVariantScales} expects name:scale, e.g. md:0.75,sd:0.5`);
+			}
+			return { name, scale: numberScale };
+		}),
 	exclude: getParameter(Flags.exclude)
 		?.split(',')
 		.map((file) => file.trim()),
