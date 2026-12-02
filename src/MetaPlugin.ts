@@ -336,6 +336,10 @@ export default class MetaPlugin {
 		this.variants.check(dir);
 	}
 
+	public devVariantProblems(publicDir: string): ReadonlyArray<string> {
+		return this.variants.devProblems(publicDir);
+	}
+
 	public async transferProcess(): Promise<void> {
 		const imagesJobs = this.imagesFiles.map(async (filePath) => {
 			const ext = path.extname(filePath);

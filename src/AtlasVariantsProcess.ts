@@ -8,7 +8,7 @@ import { IMAGE_EXTENSIONS, processImageVariants } from './imageVariants';
 import { checkDir, getFilesPaths, removeFile, transferFile } from './processes';
 import { MetaPluginOption, Names } from './types';
 import { fileLog } from './utils';
-import { checkVariantsDir, isVariantFile, variantImageFormats } from './variantsCheck';
+import { checkVariantsDir, findVariantProblems, isVariantFile, variantImageFormats } from './variantsCheck';
 
 const HASH_PREFIX = `${Names.variantsDir}:`;
 
@@ -114,5 +114,9 @@ export default class AtlasVariantsProcess {
 
 	public check(dir: string): void {
 		checkVariantsDir(dir);
+	}
+
+	public devProblems(publicDir: string): ReadonlyArray<string> {
+		return findVariantProblems([publicDir, this.root]);
 	}
 }

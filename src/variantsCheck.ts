@@ -4,6 +4,7 @@ import path from 'node:path';
 import { defaultAtlasVariants, getAtlasPageNames, ORIGINAL_VARIANT, variantFileName } from './atlasVariants';
 import { getSpritesheetPageNames } from './spritesheetVariants';
 import { Ext } from './types';
+import { compareAtlasVariants } from './variantsConsistency';
 
 export const variantImageFormats: ReadonlyArray<Ext> = [Ext.avif, Ext.webp, Ext.png];
 
@@ -52,7 +53,9 @@ function collectAssets(config: unknown): Array<VariantAsset> {
 	return ASSET_KINDS.flatMap(([key, kind]) => {
 		const value = record[key];
 		const items = Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : [];
-		return items.map((item) => toAsset(item, kind, defaultVariants)).filter((asset): asset is VariantAsset => asset !== null);
+		return items
+			.map((item) => toAsset(item, kind, defaultVariants))
+			.filter((asset): asset is VariantAsset => asset !== null);
 	});
 }
 
@@ -92,10 +95,17 @@ function checkVariant(
 	const file = exists(atlas) ? atlas : sheet;
 	const pages = file === atlas ? getAtlasPageNames(read(atlas)) : getSpritesheetPageNames(read(sheet));
 	const dir = file.slice(0, file.lastIndexOf('/') + 1);
-	return pages
-		.flatMap((page) => pageFiles(`${dir}${page}`))
-		.filter((file) => !exists(file))
-		.map((file) => `${asset.url} → ${file}`);
+	const original = `${atlasBase(asset)}@${ORIGINAL_VARIANT}.atlas`;
+	const mismatch =
+		file === atlas && variant !== ORIGINAL_VARIANT && exists(original)
+			? compareAtlasVariants(read(original), read(atlas)).map((problem) => `${asset.url} → @${variant}: ${problem}`)
+			: [];
+	return mismatch.concat(
+		pages
+			.flatMap((page) => pageFiles(`${dir}${page}`))
+			.filter((file) => !exists(file))
+			.map((file) => `${asset.url} → ${file}`)
+	);
 }
 
 export function findMissingVariants(
@@ -116,20 +126,29 @@ export function findMissingVariants(
 	return [...missing, ...mixed];
 }
 
-export function checkVariantsDir(dir: string): void {
-	const configs = readdirSync(dir)
+export function findVariantProblems(dirs: ReadonlyArray<string>): ReadonlyArray<string> {
+	const [configDir = ''] = dirs;
+	const locate = (relativePath: string) => dirs.map((dir) => path.join(dir, relativePath)).find(existsSync);
+	const configs = readdirSync(configDir)
 		.filter((file) => path.extname(file).toLowerCase() === '.json')
 		.map((file) => {
 			try {
-				return JSON.parse(readFileSync(path.join(dir, file), 'utf-8')) as unknown;
+				return JSON.parse(readFileSync(path.join(configDir, file), 'utf-8')) as unknown;
 			} catch {
 				return null;
 			}
 		});
-	const problems = findMissingVariants(
+	return findMissingVariants(
 		configs,
-		(relativePath) => existsSync(path.join(dir, relativePath)),
-		(relativePath) => readFileSync(path.join(dir, relativePath), 'utf-8')
+		(relativePath) => locate(relativePath) !== undefined,
+		(relativePath) => {
+			const file = locate(relativePath);
+			return file ? readFileSync(file, 'utf-8') : '';
+		}
 	);
+}
+
+export function checkVariantsDir(dir: string): void {
+	const problems = findVariantProblems([dir]);
 	if (problems.length) throw new Error(`atlas variants check failed:\n${problems.join('\n')}`);
 }

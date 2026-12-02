@@ -55,6 +55,8 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				if (audioDuration) await plugin.audioDurationProcess();
 				await plugin.writeConfig(false, config.publicDir);
 				await plugin.devVariantsProcess(config.publicDir);
+				const problems = plugin.devVariantProblems(config.publicDir);
+				if (problems.length) config.logger.warn(`atlas variants check:\n${problems.join('\n')}`);
 			} catch (err) {
 				config.logger.error(createError(err));
 			}
