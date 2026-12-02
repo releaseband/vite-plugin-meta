@@ -1,8 +1,9 @@
-import { createReadStream, existsSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { Logger, PluginOption } from 'vite';
 
+import { isVariantRequest, variantContentType } from './devVariants';
 import MetaPlugin from './MetaPlugin';
 import { buildError, errorStack, greenText, redText } from './utils';
 import { MetaPluginOption } from './types';
@@ -13,13 +14,6 @@ export type PluginConfig = {
 	readonly publicDir: string;
 	readonly outDir: string;
 	readonly base: string;
-};
-
-const variantContentTypes: Readonly<Record<string, string>> = {
-	'.atlas': 'text/plain; charset=utf-8',
-	'.png': 'image/png',
-	'.webp': 'image/webp',
-	'.avif': 'image/avif',
 };
 
 function createError(err: unknown): string {
@@ -69,12 +63,13 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 		configureServer(server) {
 			server.middlewares.use((req, res, next) => {
 				const pathname = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
-				if (!/@[a-z]+\.(atlas|png|webp|avif)$/.test(pathname)) return next();
+				if (!isVariantRequest(pathname)) return next();
 				const base = config.base.startsWith('/') ? config.base : '/';
 				const relativePath = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.slice(1);
 				const filePath = plugin.resolveVariantPath(relativePath);
 				if (!filePath || !existsSync(filePath)) return next();
-				res.setHeader('Content-Type', variantContentTypes[path.extname(filePath)] ?? 'application/octet-stream');
+				res.setHeader('Content-Type', variantContentType(filePath));
+				res.setHeader('Content-Length', statSync(filePath).size);
 				createReadStream(filePath).pipe(res);
 			});
 		},
