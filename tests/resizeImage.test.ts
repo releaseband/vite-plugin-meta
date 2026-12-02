@@ -4,8 +4,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { resizeImage } from './resizeImage';
-import { Ext } from './types';
+import { resizeImage } from '../src/resizeImage';
+import { Ext } from '../src/types';
 
 describe('resizeImage', () => {
 	it('keeps thin regions opaque at their edges', async () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { pageFormats } from './resizeImage';
-import { Ext } from './types';
-import { scaleAtlas } from './atlasVariants';
-import { findMissingVariants } from './variantsCheck';
+import { pageFormats } from '../src/resizeImage';
+import { Ext } from '../src/types';
+import { scaleAtlas } from '../src/atlasVariants';
+import { findMissingVariants } from '../src/variantsCheck';
 
 const atlas4 = [
 	'symbols.png',

@@ -4,8 +4,8 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { replaceRoot } from './helpers';
-import { convertImage } from './processes';
+import { replaceRoot } from '../src/helpers';
+import { convertImage } from '../src/processes';
 
 // sharp does real image encoding, which isn't needed here — the thing under test is where
 // convertImage writes its output (the resourceCache key), not the image conversion itself.
