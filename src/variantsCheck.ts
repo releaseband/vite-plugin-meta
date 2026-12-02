@@ -16,35 +16,44 @@ export function isVariantFile(fileName: string): boolean {
 	return /@[a-z]+\.[^.]+$/i.test(path.posix.basename(fileName.replace(/\\/g, '/')));
 }
 
+type AssetKind = 'spine' | 'spritesheet' | 'texture';
+
 type VariantAsset = {
 	readonly url: string;
+	readonly kind: AssetKind;
 	readonly atlasFile?: string;
 	readonly variants: boolean;
 };
 
-function toAsset(value: unknown): VariantAsset | null {
-	if (typeof value === 'string') return value.endsWith('.json') ? { url: value, variants: false } : null;
+const ASSET_KINDS: ReadonlyArray<[string, AssetKind]> = [
+	['spineAnimations', 'spine'],
+	['spritesheets', 'spritesheet'],
+	['spriteAnimations', 'spritesheet'],
+	['textures', 'texture'],
+];
+
+function toAsset(value: unknown, kind: AssetKind, defaultVariants: boolean): VariantAsset | null {
+	if (typeof value === 'string') return { url: value, kind, variants: defaultVariants };
 	if (!value || typeof value !== 'object') return null;
 	const record = value as Record<string, unknown>;
 	if (typeof record.url !== 'string') return null;
 	return {
 		url: record.url,
+		kind,
 		atlasFile: typeof record.atlasFile === 'string' ? record.atlasFile : undefined,
-		variants: record.variants === true,
+		variants: typeof record.variants === 'boolean' ? record.variants : defaultVariants,
 	};
 }
 
-function collectAssets(value: unknown, result: Array<VariantAsset>): Array<VariantAsset> {
-	if (Array.isArray(value)) {
-		value.forEach((item) => {
-			const asset = toAsset(item);
-			if (asset) result.push(asset);
-			else collectAssets(item, result);
-		});
-		return result;
-	}
-	if (value && typeof value === 'object') Object.values(value).forEach((item) => collectAssets(item, result));
-	return result;
+function collectAssets(config: unknown): Array<VariantAsset> {
+	if (!config || typeof config !== 'object') return [];
+	const record = config as Record<string, unknown>;
+	const defaultVariants = record.variants === true;
+	return ASSET_KINDS.flatMap(([key, kind]) => {
+		const value = record[key];
+		const items = Array.isArray(value) ? value : value && typeof value === 'object' ? Object.values(value) : [];
+		return items.map((item) => toAsset(item, kind, defaultVariants)).filter((asset): asset is VariantAsset => asset !== null);
+	});
 }
 
 function cleanUrl(url: string): string {
@@ -71,6 +80,12 @@ function checkVariant(
 	exists: (relativePath: string) => boolean,
 	read: (relativePath: string) => string
 ): ReadonlyArray<string> {
+	if (asset.kind === 'texture') {
+		if (variant === ORIGINAL_VARIANT) return [];
+		return pageFiles(variantFileName(cleanUrl(asset.url), variant))
+			.filter((file) => !exists(file))
+			.map((file) => `${asset.url} → ${file}`);
+	}
 	const atlas = `${atlasBase(asset)}@${variant}.atlas`;
 	const sheet = variantFileName(cleanUrl(asset.url), variant);
 	if (!exists(atlas) && !exists(sheet)) return [`${asset.url} → @${variant}`];
@@ -89,9 +104,10 @@ export function findMissingVariants(
 	read: (relativePath: string) => string,
 	variants: ReadonlyArray<string> = requiredVariants
 ): ReadonlyArray<string> {
-	const assets = configs.flatMap((config) => collectAssets(config, []));
-	const variantAtlases = new Set(assets.filter((asset) => asset.variants).map(atlasBase));
-	const mixed = assets
+	const assets = configs.flatMap(collectAssets);
+	const atlases = assets.filter((asset) => asset.kind !== 'texture');
+	const variantAtlases = new Set(atlases.filter((asset) => asset.variants).map(atlasBase));
+	const mixed = atlases
 		.filter((asset) => !asset.variants && variantAtlases.has(atlasBase(asset)))
 		.map((asset) => `${asset.url} → атлас подключён и с variants, и без`);
 	const missing = assets

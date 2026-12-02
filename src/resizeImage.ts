@@ -113,3 +113,8 @@ export function pageFormats(formats: ReadonlyArray<Ext>, pageExt: string): Reado
 	if (ext !== Ext.jpg && ext !== Ext.jpeg) return formats;
 	return [...formats.filter((format) => format !== Ext.png), ext === Ext.jpg ? Ext.jpg : Ext.jpeg];
 }
+
+export async function getImageSize(imagePath: string): Promise<{ width: number; height: number }> {
+	const { width = 0, height = 0 } = await sharp(imagePath).metadata();
+	return { width, height };
+}
