@@ -1,6 +1,6 @@
 {
     "name": "@releaseband/vite-plugin-meta",
-    "version": "0.6.3",
+    "version": "0.7.0",
     "description": "",
     "license": "MIT",
     "type": "module",
