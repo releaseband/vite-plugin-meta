@@ -1,5 +1,11 @@
 # @releaseband/vite-plugin-meta
 
+## 0.7.0
+
+### Minor Changes
+
+- [#90](https://github.com/releaseband/vite-plugin-meta/pull/90) [`cb6ce8f`](https://github.com/releaseband/vite-plugin-meta/commit/cb6ce8ffcffa8119ef19af909cdcd333fb4632a4) Thanks [@DmitriyGolub](https://github.com/DmitriyGolub)! - add sd/md/hd spine atlas variants generation (atlasVariants)
+
 ## 0.6.3
 
 ### Patch Changes
