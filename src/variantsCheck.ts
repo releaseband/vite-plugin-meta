@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { defaultAtlasVariants, getAtlasPageNames, ORIGINAL_VARIANT, variantFileName } from './atlasVariants';
+import { getSpritesheetPageNames } from './spritesheetVariants';
 import { Ext } from './types';
 
 export const variantImageFormats: ReadonlyArray<Ext> = [Ext.avif, Ext.webp, Ext.png];
@@ -71,11 +72,12 @@ function checkVariant(
 	read: (relativePath: string) => string
 ): ReadonlyArray<string> {
 	const atlas = `${atlasBase(asset)}@${variant}.atlas`;
-	if (!exists(atlas)) {
-		return exists(variantFileName(cleanUrl(asset.url), variant)) ? [] : [`${asset.url} → @${variant}`];
-	}
-	const dir = atlas.slice(0, atlas.lastIndexOf('/') + 1);
-	return getAtlasPageNames(read(atlas))
+	const sheet = variantFileName(cleanUrl(asset.url), variant);
+	if (!exists(atlas) && !exists(sheet)) return [`${asset.url} → @${variant}`];
+	const file = exists(atlas) ? atlas : sheet;
+	const pages = file === atlas ? getAtlasPageNames(read(atlas)) : getSpritesheetPageNames(read(sheet));
+	const dir = file.slice(0, file.lastIndexOf('/') + 1);
+	return pages
 		.flatMap((page) => pageFiles(`${dir}${page}`))
 		.filter((file) => !exists(file))
 		.map((file) => `${asset.url} → ${file}`);

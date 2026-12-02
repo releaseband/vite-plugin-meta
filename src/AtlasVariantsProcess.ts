@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -13,11 +13,24 @@ import {
 import { replaceRoot } from './helpers';
 import { checkDir, getFilesPaths, makeHash, removeFile, transferFile } from './processes';
 import { imageToolVersion, pageFormats, resizeImage } from './resizeImage';
+import { getSpritesheetPageNames, parseSpritesheet, scaleSpritesheet } from './spritesheetVariants';
 import { Ext, MetaPluginOption, Names } from './types';
 import { fileLog } from './utils';
 import { checkVariantsDir, isVariantFile, variantImageFormats } from './variantsCheck';
 
 const HASH_PREFIX = `${Names.variantsDir}:`;
+
+const isSpritesheetFile = (file: string) => path.extname(file).toLowerCase() === '.json';
+
+const isTextureAtlas = (file: string) =>
+	path.extname(file).toLowerCase() === Ext.atlas ||
+	(isSpritesheetFile(file) && parseSpritesheet(readFileSync(file, 'utf-8')) !== null);
+
+const scaleTextureAtlas = (file: string, text: string, scale: number, variant: string) =>
+	isSpritesheetFile(file) ? scaleSpritesheet(text, scale, variant) : scaleAtlas(text, scale, variant);
+
+const getPageNames = (file: string, text: string) =>
+	isSpritesheetFile(file) ? getSpritesheetPageNames(text) : getAtlasPageNames(text);
 
 export default class AtlasVariantsProcess {
 	private atlasFiles = new Array<string>();
@@ -42,9 +55,9 @@ export default class AtlasVariantsProcess {
 		this.publicDir = publicDir;
 		const patterns = this.option.atlasVariants?.map((folderPath) => new RegExp(folderPath)) ?? [];
 		this.atlasFiles = getFilesPaths(publicDir)
-			.filter((file) => path.extname(file).toLowerCase() === Ext.atlas)
 			.filter((file) => !isVariantFile(file))
-			.filter((file) => patterns.some((pattern) => pattern.test(file.replace(/\\/g, '/'))));
+			.filter((file) => patterns.some((pattern) => pattern.test(file.replace(/\\/g, '/'))))
+			.filter(isTextureAtlas);
 	}
 
 	public clear(): void {
@@ -90,7 +103,7 @@ export default class AtlasVariantsProcess {
 				: path.join(outputDir, variantFileName(atlasName, ORIGINAL_VARIANT));
 			const scaled = this.scales
 				.filter((variant) => !hasArtistVariant(variant.name))
-				.map((variant) => ({ variant, atlas: scaleAtlas(atlasText, variant.scale, variant.name) }));
+				.map((variant) => ({ variant, atlas: scaleTextureAtlas(atlasPath, atlasText, variant.scale, variant.name) }));
 
 			const expected = originalPath ? [originalPath] : [];
 			scaled.forEach(({ variant, atlas }) => {
@@ -104,7 +117,7 @@ export default class AtlasVariantsProcess {
 			});
 
 			const pageHashes = await Promise.all(
-				getAtlasPageNames(atlasText).map((pageName) => makeHash(path.join(atlasDir, pageName)))
+				getPageNames(atlasPath, atlasText).map((pageName) => makeHash(path.join(atlasDir, pageName)))
 			);
 			const hashKey = `${HASH_PREFIX}${atlasPath}`;
 			const fileHash = [

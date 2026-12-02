@@ -66,7 +66,7 @@ function scalePage(entry: Entry, scale: number, variant: string): AtlasPage {
 	return page;
 }
 
-function scaleEdge(start: number, length: number, scale: number, limit: number): [number, number] {
+export function scaleEdge(start: number, length: number, scale: number, limit: number): [number, number] {
 	let scaledStart = Math.round(start * scale);
 	const scaledEnd = Math.min(limit, Math.round((start + length) * scale));
 	if (scaledEnd - scaledStart < 1) scaledStart = Math.max(0, scaledEnd - 1);
