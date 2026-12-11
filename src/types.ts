@@ -1,4 +1,5 @@
 export const MAX_ANIMATION_SIZE = 10_000_000;
+export const AVIF_QUALITY = { default: 85, sd: 50 } as const;
 
 export const enum Names {
 	metaConfigName = 'meta.json',

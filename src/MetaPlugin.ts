@@ -25,7 +25,7 @@ import {
 	RequiredAudioOptimizationOptions,
 	VideoCodecs,
 } from './types';
-import { createSoundsConfig, createTexturesConfig, createVideoConfig, getBasePath, replaceRoot } from './helpers';
+import { createSoundsConfig, createTexturesConfig, createVideoConfig, getAvifQuality, getBasePath, replaceRoot } from './helpers';
 import { fileLog } from './utils';
 import AtlasVariantsProcess from './AtlasVariantsProcess';
 import { defaultAtlasVariants } from './atlasVariants';
@@ -166,12 +166,12 @@ export default class MetaPlugin {
 		const patterns = this.option.losslessImages?.map((folderPath) => new RegExp(folderPath)) ?? [];
 		const jobs = this.imagesFiles.map(async (imagePath) => {
 			try {
-				const fileHash = await makeHash(imagePath);
 				const forwardSepImagePath = imagePath.replace(/\\/g, '/');
+				const isLossLess = patterns.some((pattern) => pattern.test(forwardSepImagePath));
+				const fileHash = `${await makeHash(imagePath)}:${isLossLess ? 'lossless' : getAvifQuality(imagePath)}`;
 				if (this.option.convertLog) console.log(imagePath, this.filesHash[imagePath], fileHash);
 				if (this.filesHash[imagePath] === fileHash) return;
 				if (this.option.fileChangeLog) fileLog(`file conversion "${imagePath}" started`);
-				const isLossLess = patterns.some((pattern) => pattern.test(forwardSepImagePath));
 				await convertImage(imagePath, this.publicDir, this.option.storageDir, isLossLess);
 				if (this.option.fileChangeLog) fileLog('add', imagePath);
 				this.filesHash[imagePath] = fileHash;

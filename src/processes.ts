@@ -9,7 +9,7 @@ import ffprobe, { type FileInfo } from 'ffprobe';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 
-import { replaceRoot, waitConvert } from './helpers';
+import { getAvifQuality, replaceRoot, waitConvert } from './helpers';
 import { Ext, VideoCodecs } from './types';
 
 export function getFilesPaths(inputPath: string): ReadonlyArray<string> {
@@ -103,7 +103,7 @@ export async function convertImage(
 	const newPath = replaceRoot(imagePath, publicDir, storageDir, sep);
 	checkDir(dirname(newPath));
 	const factory = sharp();
-	const avif = factory.clone().avif({ lossless: isLossLess });
+	const avif = factory.clone().avif({ lossless: isLossLess, quality: getAvifQuality(imagePath) });
 	const webp = factory.clone().webp({ lossless: isLossLess });
 	const png = factory.clone().png({ palette: true, compressionLevel: isLossLess ? 0 : 9 });
 	const jobs = [waitConvert(avif), waitConvert(webp), waitConvert(png)];
