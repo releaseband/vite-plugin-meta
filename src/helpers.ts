@@ -1,6 +1,10 @@
 import path from 'node:path';
 
-import { Ext, SoundsConfig, TexturesConfig, TrackDuration, VideoCodecs, VideoConfig } from './types';
+import { AVIF_QUALITY, Ext, SoundsConfig, TexturesConfig, TrackDuration, VideoCodecs, VideoConfig } from './types';
+
+export function getAvifQuality(texturePath: string) {
+	return path.parse(texturePath).name.toLowerCase().endsWith('@sd') ? AVIF_QUALITY.sd : AVIF_QUALITY.default;
+}
 
 export function waitConvert<TStream extends { on: (event: string, fn: (...arg: any[]) => void) => TStream }>(
 	stream: TStream
