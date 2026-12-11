@@ -1,5 +1,11 @@
 # @releaseband/vite-plugin-meta
 
+## 0.7.1
+
+### Patch Changes
+
+- [#92](https://github.com/releaseband/vite-plugin-meta/pull/92) [`6f439ec`](https://github.com/releaseband/vite-plugin-meta/commit/6f439ec4dd4ac2ab54a2ae73813e632c41369105) Thanks [@neymanushka](https://github.com/neymanushka)! - raise the default quality for lossy AVIF textures to 85 and keep quality at 50 for @sd textures.
+
 ## 0.7.0
 
 ### Minor Changes
