@@ -1,5 +1,11 @@
 # @releaseband/vite-plugin-meta
 
+## 0.7.2
+
+### Patch Changes
+
+- [#94](https://github.com/releaseband/vite-plugin-meta/pull/94) [`e69da2b`](https://github.com/releaseband/vite-plugin-meta/commit/e69da2bef8f760da1fcb15f9ce1e9b034d51644d) Thanks [@neymanushka](https://github.com/neymanushka)! - correctly parse CLI args
+
 ## 0.7.1
 
 ### Patch Changes
