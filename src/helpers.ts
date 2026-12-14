@@ -6,12 +6,6 @@ export function getAvifQuality(texturePath: string) {
 	return path.parse(texturePath).name.toLowerCase().endsWith('@sd') ? AVIF_QUALITY.sd : AVIF_QUALITY.default;
 }
 
-export function waitConvert<TStream extends { on: (event: string, fn: (...arg: any[]) => void) => TStream }>(
-	stream: TStream
-): Promise<void> {
-	return new Promise((resolve, reject) => stream.on('error', reject).on('end', resolve));
-}
-
 export function createTexturesConfig(prod: boolean): TexturesConfig {
 	return { formats: prod ? [Ext.avif, Ext.png, Ext.webp] : [Ext.png] };
 }
