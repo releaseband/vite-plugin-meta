@@ -34,24 +34,20 @@ export const getParameter = (key: string) => {
 
 export const checkParameter = (key: string) => process.argv.includes(key);
 
-function getListParameter(key: string) {
+const getListParameter = (key: string) => {
 	const index = process.argv.indexOf(key);
 	if (index === -1) return undefined;
 
-	const parts = [];
-	for (let i = index + 1; i < process.argv.length; i++) {
-		const part = process.argv[i];
-		if (part.startsWith('--')) break;
-		parts.push(part);
-	}
+	const next = process.argv.findIndex((arg, i) => i > index && arg.startsWith('--'));
 
-	const items = parts
+	const items = process.argv
+		.slice(index + 1, next === -1 ? undefined : next)
 		.join(' ')
 		.split(',')
 		.map((item) => item.trim())
 		.filter(Boolean);
 	return items.length ? items : undefined;
-}
+};
 
 export const getNumberParameter = (key: string): number | undefined => {
 	const value = getParameter(key);
