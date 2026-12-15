@@ -2,9 +2,8 @@ import { dirname, extname } from 'node:path';
 import sharp from 'sharp';
 
 import type { AtlasRegion } from './atlasVariants';
-import { getAvifQuality } from './helpers';
 import { checkDir } from './processes';
-import { Ext } from './types';
+import { AVIF_QUALITY, Ext } from './types';
 
 type RawImage = {
 	readonly data: Buffer;
@@ -88,7 +87,7 @@ export async function resizeImage(
 		await resizeRegions(page, source, regions, pma);
 		const resized = fromRaw(page);
 		const encoders: Record<string, () => sharp.Sharp> = {
-			[Ext.avif]: () => resized.clone().avif({ lossless: false, quality: getAvifQuality(outputPath) }),
+			[Ext.avif]: () => resized.clone().avif({ lossless: false, quality: AVIF_QUALITY }),
 			[Ext.webp]: () => resized.clone().webp({ lossless: false }),
 			[Ext.png]: () => resized.clone().png({ palette: true, compressionLevel: 9 }),
 			[Ext.jpg]: () => resized.clone().flatten().jpeg({ quality: 90 }),

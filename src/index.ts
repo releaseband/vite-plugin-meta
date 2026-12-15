@@ -6,7 +6,8 @@ import { Logger, PluginOption } from 'vite';
 import { isVariantRequest, variantContentType } from './devVariants';
 import MetaPlugin from './MetaPlugin';
 import { buildError, errorStack, greenText, redText } from './utils';
-import { MetaPluginOption } from './types';
+import { resolveOptions } from './config';
+import type { MetaPluginConfig } from './types';
 
 export type PluginConfig = {
 	readonly command: 'build' | 'serve';
@@ -22,23 +23,20 @@ function createError(err: unknown): string {
 	return `\n${redText(error.message)}${errorStack(error)}`;
 }
 
-type MetaPluginConfig = Partial<MetaPluginOption> & {
-	readonly convert?: boolean;
-	readonly audioDuration?: boolean;
-};
-
 const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
-	const { convert = true, audioDuration = true, ...options } = pluginConfig;
-	const plugin = new MetaPlugin({
-		version: process.env['GAME_VERSION'],
-		...options,
-	});
-
+	let plugin: MetaPlugin;
+	let convert: boolean;
+	let audioDuration: boolean;
 	let config: PluginConfig;
 
 	return {
 		name: 'vite-plugin-meta',
 		configResolved(viteConfig) {
+			const { configFile, ...overrides } = pluginConfig;
+			const options = resolveOptions(viteConfig.root, configFile, overrides);
+			convert = options.convert ?? true;
+			audioDuration = options.audioDuration ?? true;
+			plugin = new MetaPlugin({ version: process.env['GAME_VERSION'], ...options });
 			const sep = viteConfig.publicDir.includes(path.win32.sep) ? path.win32.sep : path.posix.sep;
 			config = {
 				command: viteConfig.command,

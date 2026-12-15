@@ -1,23 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { getAvifQuality, replaceRoot } from '../src/helpers';
-
-describe('getAvifQuality', () => {
-	const avifQualityCases = [
-		['textures/bg.png', 85],
-		['animations/spine/page@hd.png', 85],
-		['sheets/page@md.jpg', 85],
-		['textures/bg@sd.png', 50],
-		['animations/spine/page_2@sd.png', 50],
-		['sheets/page@sd.jpg', 50],
-		['textures@sd/bg.png', 85],
-	] as const;
-
-	it.each(avifQualityCases)('selects the AVIF quality for %s', (file, quality) =>
-		expect(getAvifQuality(file)).toBe(quality),
-	);
-});
+import { replaceRoot } from '../src/helpers';
 
 describe('replaceRoot', () => {
 	it('keeps the previous behaviour for a short relative base/filePath (existing games)', () => {

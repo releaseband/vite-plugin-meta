@@ -16,7 +16,8 @@ import {
 	convertVideo,
 } from './processes';
 import {
-	AudioOptimizationOptions,
+	type AudioOptimizationOptions,
+	AVIF_QUALITY,
 	defaultAudioOptimization,
 	Ext,
 	MAX_ANIMATION_SIZE,
@@ -25,7 +26,7 @@ import {
 	RequiredAudioOptimizationOptions,
 	VideoCodecs,
 } from './types';
-import { createSoundsConfig, createTexturesConfig, createVideoConfig, getAvifQuality, getBasePath, replaceRoot } from './helpers';
+import { createSoundsConfig, createTexturesConfig, createVideoConfig, getBasePath, replaceRoot } from './helpers';
 import { fileLog } from './utils';
 import AtlasVariantsProcess from './AtlasVariantsProcess';
 import { defaultAtlasVariants } from './atlasVariants';
@@ -168,7 +169,7 @@ export default class MetaPlugin {
 			try {
 				const forwardSepImagePath = imagePath.replace(/\\/g, '/');
 				const isLossLess = patterns.some((pattern) => pattern.test(forwardSepImagePath));
-				const fileHash = `${await makeHash(imagePath)}:${isLossLess ? 'lossless' : getAvifQuality(imagePath)}`;
+				const fileHash = `${await makeHash(imagePath)}:${isLossLess ? 'lossless' : AVIF_QUALITY}`;
 				if (this.option.convertLog) console.log(imagePath, this.filesHash[imagePath], fileHash);
 				if (this.filesHash[imagePath] === fileHash) return;
 				if (this.option.fileChangeLog) fileLog(`file conversion "${imagePath}" started`);

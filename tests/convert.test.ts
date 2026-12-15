@@ -1,6 +1,10 @@
 import process from 'node:process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import path from 'node:path';
+import { resolveConfig } from 'vite';
+import metaPlugin from '../src';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import MetaPlugin from '../src/MetaPlugin';
+import { createProject } from './utils';
 
 const originalArgv = process.argv;
 const convertProcess = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -18,6 +22,90 @@ afterEach(() => {
 	process.argv = originalArgv;
 	vi.clearAllMocks();
 	vi.resetModules();
+});
+
+describe('shared JSON configuration', () => {
+	it('loads the default file and merges only explicit CLI flags', async () => {
+		const { root, write } = createProject();
+		write('meta.config.json', JSON.stringify({
+			publicDir: 'assets',
+			fileChangeLog: true,
+			audioOptimization: { channels: 1, mp3Quality: 5 },
+			exclude: ['old.png'],
+		}));
+		const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+		onTestFinished(() => cwd.mockRestore());
+		const options = await runCli('--audioChannels', '2', '--exclude', 'new.png');
+		expect(options).toMatchObject({
+			fileChangeLog: true,
+			audioOptimization: { channels: 2, mp3Quality: 5 },
+			exclude: ['new.png'],
+		});
+		expect(convertProcess).toHaveBeenCalledWith('assets');
+	});
+
+	it('keeps --config as the hash file name without reading it as settings', async () => {
+		const options = await runCli('--config', 'custom-hash.json');
+		expect(options.hashConfigName).toBe('custom-hash.json');
+	});
+
+	it('selects a different CLI config independently of the hash file', async () => {
+		const { root, write } = createProject();
+		write('meta.config.json', 'invalid');
+		write('custom.json', '{"storageDir":"custom-cache","hashConfigName":"default-hash.json"}');
+		const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+		onTestFinished(() => cwd.mockRestore());
+		const options = await runCli('--configFile', 'custom.json', '--config', 'hash.json');
+		expect(options).toMatchObject({ storageDir: 'custom-cache', hashConfigName: 'hash.json' });
+	});
+
+	it.each([undefined, 'custom.json'])('resolves %s from Vite root and honors inline options', async (configFile) => {
+		const { root, write } = createProject();
+		write(configFile ?? 'meta.config.json', '{"version":"1.0.0","optionLog":true,"audioOptimization":{"channels":1}}');
+		const plugin = metaPlugin({ configFile, optionLog: false, audioOptimization: { mp3Quality: 5 } });
+		await resolveConfig({ root, configFile: false, plugins: [plugin] }, 'build');
+		expect(MetaPlugin).toHaveBeenCalledWith(expect.objectContaining({
+			version: '1.0.0',
+			optionLog: false,
+			audioOptimization: { channels: 1, mp3Quality: 5 },
+		}));
+	});
+
+	it('rejects --configFile without a path', async () => {
+		await expect(runCli('--configFile', '--optionLog')).rejects.toThrow('--configFile requires a file path');
+	});
+
+	it('stops Vite before plugin initialization if the default config is invalid', async () => {
+		const { root, write } = createProject();
+		write('meta.config.json', '{"convert":"false"}');
+		const result = resolveConfig({ root, configFile: false, plugins: [metaPlugin()] }, 'build');
+		await expect(result).rejects.toThrow('convert: Expected boolean, received string');
+		expect(MetaPlugin).not.toHaveBeenCalled();
+	});
+
+	it('reports unknown keys and nested validation errors together', async () => {
+		const { root, write } = createProject();
+		write('bad.json', JSON.stringify({
+			convertLogs: true,
+			audioOptimization: { channels: 'two', bitrate: 128 },
+			atlasVariantScales: [{ name: 'sd', scale: 1 }],
+		}));
+		const result = runCli('--configFile', path.join(root, 'bad.json'));
+		for (const field of ['convertLogs', 'audioOptimization.channels', 'bitrate', 'atlasVariantScales.0.scale']) {
+			await expect(result).rejects.toThrow(field);
+		}
+		expect(convertProcess).not.toHaveBeenCalled();
+	});
+
+	it.each([undefined, '{', 'null', '[]', '{"audioOptimization":{"channels":"two"}}', '{"convert":"false"}'])(
+		'rejects missing or invalid explicit config %s before conversion',
+		async (contents) => {
+			const { root, write } = createProject();
+			if (contents !== undefined) write('bad.json', contents);
+			await expect(runCli('--configFile', path.join(root, 'bad.json'))).rejects.toThrow('bad.json');
+			expect(convertProcess).not.toHaveBeenCalled();
+		}
+	);
 });
 
 describe('file-convert', () => {

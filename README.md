@@ -31,6 +31,42 @@ export default {
 };
 ```
 
+## Общий конфиг
+
+Если все настройки хранятся в `meta.config.json`, подключите плагин без аргументов — `plugins: [metaPlugin()]`.
+
+Создайте `meta.config.json` в корне проекта. Vite ищет его в `root`, а `file-convert` — в текущей рабочей папке. Если файла нет, сохраняются встроенные значения по умолчанию.
+
+```json
+{
+	"version": "1.0.0",
+	"fileChangeLog": true,
+	"exclude": ["textures/debug.png"],
+	"atlasVariants": ["public/animations"],
+	"atlasVariantScales": [{ "name": "sd", "scale": 0.5 }],
+	"audioOptimization": {
+		"channels": 2,
+		"mp3Quality": 5
+	}
+}
+```
+
+Для отдельной сборки можно выбрать другой файл. Он полностью заменяет `meta.config.json`. Относительный путь отсчитывается от той же папки, где искали бы стандартный файл.
+
+```ts
+metaPlugin({ configFile: './configs/mobile.json' });
+```
+
+```bash
+file-convert --configFile ./configs/mobile.json
+```
+
+Параметры, переданные напрямую в `metaPlugin({...})` или флагами CLI, имеют приоритет над JSON. Массивы заменяются целиком, а `audioOptimization` объединяется по полям. Например, `file-convert --audioChannels 1` с конфигом выше сохранит `mp3Quality: 5`.
+
+В JSON используются имена параметров из таблицы ниже. Поле `publicDir` задаёт папку исходников только для CLI (по умолчанию `public`). В плагине эту папку определяет Vite. Параметры `convert` и `audioDuration` действуют только в Vite.
+
+Если явно заданный файл отсутствует, JSON некорректен или имя параметра неизвестно, запуск прерывается с указанием пути к файлу.
+
 ## CLI
 
 Можно запускать конвертацию отдельно, без Vite build:
@@ -75,7 +111,7 @@ metaPlugin({ atlasVariants: ['public/animations'] });
 file-convert --atlasVariants public/animations
 ```
 
-При сжатии AVIF для всех не lossless текстур качество по умолчанию равно 85, для текстур с суффиксом `@sd` оно равно 50.
+Для всех текстур AVIF со сжатием с потерями, включая `@sd`, используется качество 85.
 
 Для каждого подходящего `name.atlas` рядом с ним в сборке появляются:
 

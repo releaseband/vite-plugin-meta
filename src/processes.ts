@@ -10,8 +10,8 @@ import ffprobe, { type FileInfo } from 'ffprobe';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 
-import { getAvifQuality, replaceRoot } from './helpers';
-import { Ext, VideoCodecs } from './types';
+import { replaceRoot } from './helpers';
+import { AVIF_QUALITY, Ext, VideoCodecs } from './types';
 
 export function getFilesPaths(inputPath: string): ReadonlyArray<string> {
 	if (!existsSync(inputPath)) return [];
@@ -104,7 +104,7 @@ export async function convertImage(
 	const newPath = replaceRoot(imagePath, publicDir, storageDir, sep);
 	checkDir(dirname(newPath));
 	const factory = sharp();
-	const avif = factory.clone().avif({ lossless: isLossLess, quality: getAvifQuality(imagePath) });
+	const avif = factory.clone().avif({ lossless: isLossLess, quality: AVIF_QUALITY });
 	const webp = factory.clone().webp({ lossless: isLossLess });
 	const png = factory.clone().png({ palette: true, compressionLevel: isLossLess ? 0 : 9 });
 

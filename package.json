@@ -42,7 +42,8 @@
 		"ffprobe": "^1.1.2",
 		"ffprobe-static": "^3.1.0",
 		"picocolors": "^1.0.0",
-		"sharp": "^0.33.2"
+		"sharp": "^0.33.2",
+		"zod": "^3.25.76"
 	},
 	"devDependencies": {
 		"@changesets/changelog-github": "^0.5.1",

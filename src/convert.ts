@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import MetaPlugin from './MetaPlugin';
-import { Names } from './types';
+import { resolveOptions } from './config';
+import { atlasVariantScaleSchema, Names } from './types';
 
 const enum Flags {
 	storageDir = '--storageDir',
 	publicDir = '--publicDir',
-	configName = '--config',
+	hashConfigName = '--config',
+	configFile = '--configFile',
 	selectFilesLog = '--selectFilesLog',
 	filesHashLog = '--filesHashLog',
 	convertLog = '--convertLog',
@@ -57,15 +59,19 @@ export const getNumberParameter = (key: string): number | undefined => {
 	return numberValue;
 };
 
-const plugin = new MetaPlugin({
-	storageDir: getParameter(Flags.storageDir) ?? Names.storageDir,
-	hashConfigName: getParameter(Flags.configName) ?? Names.hashConfigName,
-	selectFilesLog: checkParameter(Flags.selectFilesLog),
-	filesHashLog: checkParameter(Flags.filesHashLog),
-	convertLog: checkParameter(Flags.convertLog),
-	optionLog: checkParameter(Flags.optionLog),
-	publicLog: checkParameter(Flags.publicLog),
-	fileChangeLog: checkParameter(Flags.fileChangeLog),
+const configFile = getParameter(Flags.configFile);
+if (checkParameter(Flags.configFile) && !configFile) throw new Error('--configFile requires a file path');
+
+const { publicDir = Names.publicDir, ...options } = resolveOptions(process.cwd(), configFile ?? undefined, {
+	publicDir: getParameter(Flags.publicDir) ?? undefined,
+	storageDir: getParameter(Flags.storageDir) ?? undefined,
+	hashConfigName: getParameter(Flags.hashConfigName) ?? undefined,
+	selectFilesLog: checkParameter(Flags.selectFilesLog) || undefined,
+	filesHashLog: checkParameter(Flags.filesHashLog) || undefined,
+	convertLog: checkParameter(Flags.convertLog) || undefined,
+	optionLog: checkParameter(Flags.optionLog) || undefined,
+	publicLog: checkParameter(Flags.publicLog) || undefined,
+	fileChangeLog: checkParameter(Flags.fileChangeLog) || undefined,
 	losslessImages: getListParameter(Flags.losslessImages),
 	audioOptimization: {
 		sampleRate: getNumberParameter(Flags.audioSampleRate),
@@ -78,16 +84,16 @@ const plugin = new MetaPlugin({
 	atlasVariants: getListParameter(Flags.atlasVariants),
 	atlasVariantScales: getListParameter(Flags.atlasVariantScales)?.map((item) => {
 		const [name = '', scale = ''] = item.split(':');
-		const numberScale = Number(scale);
-		if (!name || Number.isNaN(numberScale) || numberScale <= 0 || numberScale >= 1) {
+		const result = atlasVariantScaleSchema.safeParse({ name, scale: Number(scale) });
+		if (!result.success) {
 			throw new Error(`${Flags.atlasVariantScales} expects name:scale, e.g. md:0.75,sd:0.5`);
 		}
-		return { name, scale: numberScale };
+		return result.data;
 	}),
 	exclude: getListParameter(Flags.exclude),
 });
 
-const publicDir = getParameter(Flags.publicDir) ?? Names.publicDir;
+const plugin = new MetaPlugin(options);
 plugin.convertProcess(publicDir).catch((err) => {
 	console.error(String(err));
 	process.exit(1);
