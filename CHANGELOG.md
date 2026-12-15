@@ -1,5 +1,11 @@
 # @releaseband/vite-plugin-meta
 
+## 0.7.3
+
+### Patch Changes
+
+- [#96](https://github.com/releaseband/vite-plugin-meta/pull/96) [`dc5b6d5`](https://github.com/releaseband/vite-plugin-meta/commit/dc5b6d54c50fa567c2da8a420363577ebffcc4ba) Thanks [@neymanushka](https://github.com/neymanushka)! - await image stream completion using pipeline
+
 ## 0.7.2
 
 ### Patch Changes
