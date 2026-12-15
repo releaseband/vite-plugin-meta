@@ -4,12 +4,13 @@ import { exec } from 'node:child_process';
 import { createReadStream, createWriteStream, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { unlink, writeFile, readFile, copyFile } from 'node:fs/promises';
 import { extname, join, sep, dirname } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import ffprobeStatic from 'ffprobe-static';
 import ffprobe, { type FileInfo } from 'ffprobe';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 
-import { getAvifQuality, replaceRoot, waitConvert } from './helpers';
+import { getAvifQuality, replaceRoot } from './helpers';
 import { Ext, VideoCodecs } from './types';
 
 export function getFilesPaths(inputPath: string): ReadonlyArray<string> {
@@ -106,12 +107,15 @@ export async function convertImage(
 	const avif = factory.clone().avif({ lossless: isLossLess, quality: getAvifQuality(imagePath) });
 	const webp = factory.clone().webp({ lossless: isLossLess });
 	const png = factory.clone().png({ palette: true, compressionLevel: isLossLess ? 0 : 9 });
-	const jobs = [waitConvert(avif), waitConvert(webp), waitConvert(png)];
-	avif.pipe(createWriteStream(newPath.replace(ext, Ext.avif)));
-	webp.pipe(createWriteStream(newPath.replace(ext, Ext.webp)));
-	png.pipe(createWriteStream(newPath.replace(ext, Ext.png)));
-	createReadStream(imagePath).pipe(factory);
+
 	try {
+		const jobs = [
+			pipeline(avif, createWriteStream(newPath.replace(ext, Ext.avif))),
+			pipeline(webp, createWriteStream(newPath.replace(ext, Ext.webp))),
+			pipeline(png, createWriteStream(newPath.replace(ext, Ext.png))),
+			pipeline(createReadStream(imagePath), factory),
+		];
+
 		await Promise.all(jobs);
 		sharp.cache(false);
 	} catch (err) {
