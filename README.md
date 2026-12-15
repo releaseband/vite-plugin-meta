@@ -81,7 +81,7 @@ file-convert --publicDir public --storageDir resourceCache
 
 | Параметр             | Тип                 | Значение по умолчанию                  | Описание                                                                                     |
 | -------------------- | ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `version`            | `string`            | `process.env.GAME_VERSION` или `0.0.0` | Версия игры, которая попадет в `meta.json`.                                                  |
+| `version`            | `string`            | `0.0.0`                                | Версия игры в `meta.json`. Переменная окружения `GAME_VERSION` имеет приоритет над `version` в `metaPlugin()` и JSON. |
 | `metaConfigName`     | `string`            | `meta.json`                            | Имя metadata-файла.                                                                          |
 | `hashConfigName`     | `string`            | `files-hash.json`                      | Имя файла с хешами для кеша конвертации.                                                     |
 | `storageDir`         | `string`            | `resourceCache`                        | Папка, где хранится кеш сконвертированных ассетов.                                           |

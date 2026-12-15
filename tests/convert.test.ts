@@ -20,6 +20,7 @@ async function runCli(...args: string[]) {
 
 afterEach(() => {
 	process.argv = originalArgv;
+	vi.unstubAllEnvs();
 	vi.clearAllMocks();
 	vi.resetModules();
 });
@@ -60,6 +61,7 @@ describe('shared JSON configuration', () => {
 	});
 
 	it.each([undefined, 'custom.json'])('resolves %s from Vite root and honors inline options', async (configFile) => {
+		vi.stubEnv('GAME_VERSION', undefined);
 		const { root, write } = createProject();
 		write(configFile ?? 'meta.config.json', '{"version":"1.0.0","optionLog":true,"audioOptimization":{"channels":1}}');
 		const plugin = metaPlugin({ configFile, optionLog: false, audioOptimization: { mp3Quality: 5 } });
@@ -69,6 +71,20 @@ describe('shared JSON configuration', () => {
 			optionLog: false,
 			audioOptimization: { channels: 1, mp3Quality: 5 },
 		}));
+	});
+
+	it.each([
+		{ env: '3.0.0', inline: undefined, expected: '3.0.0' },
+		{ env: '3.0.0', inline: '2.0.0', expected: '3.0.0' },
+		{ env: undefined, inline: '2.0.0', expected: '2.0.0' },
+		{ env: '', inline: '2.0.0', expected: '' },
+	])('uses $expected with GAME_VERSION=$env and inline version=$inline', async ({ env, inline, expected }) => {
+		vi.stubEnv('GAME_VERSION', env);
+		const { root, write } = createProject();
+		write('meta.config.json', '{"version":"1.0.0"}');
+		const plugin = metaPlugin({ version: inline });
+		await resolveConfig({ root, configFile: false, plugins: [plugin] }, 'build');
+		expect(MetaPlugin).toHaveBeenCalledWith(expect.objectContaining({ version: expected }));
 	});
 
 	it('rejects --configFile without a path', async () => {

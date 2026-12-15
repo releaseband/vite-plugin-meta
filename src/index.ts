@@ -34,9 +34,10 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 		configResolved(viteConfig) {
 			const { configFile, ...overrides } = pluginConfig;
 			const options = resolveOptions(viteConfig.root, configFile, overrides);
+			const version = process.env['GAME_VERSION'] ?? options.version;
 			convert = options.convert ?? true;
 			audioDuration = options.audioDuration ?? true;
-			plugin = new MetaPlugin({ version: process.env['GAME_VERSION'], ...options });
+			plugin = new MetaPlugin({ ...options, version });
 			const sep = viteConfig.publicDir.includes(path.win32.sep) ? path.win32.sep : path.posix.sep;
 			config = {
 				command: viteConfig.command,
