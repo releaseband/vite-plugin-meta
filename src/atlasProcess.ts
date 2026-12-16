@@ -3,7 +3,6 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-	ATLAS_VARIANTS_CACHE_VERSION,
 	type AtlasVariant,
 	getAtlasPageNames,
 	ORIGINAL_VARIANT,
@@ -11,8 +10,8 @@ import {
 	variantFileName,
 } from './atlasVariants';
 import { replaceRoot } from './helpers';
-import { makeHash } from './processes';
-import { imageToolVersion, pageFormats, resizeImage } from './resizeImage';
+import { makeImageHash } from './imageHash';
+import { pageFormats, resizeImage } from './resizeImage';
 import { getSpritesheetPageNames, parseSpritesheet, scaleSpritesheet } from './spritesheetVariants';
 import { Ext, MetaPluginOption } from './types';
 import { fileLog } from './utils';
@@ -68,18 +67,10 @@ export async function processAtlasVariants(
 			});
 		});
 
-		const pageHashes = await Promise.all(
-			getPageNames(atlasPath, atlasText).map((pageName) => makeHash(path.join(atlasDir, pageName)))
-		);
+		const pages = getPageNames(atlasPath, atlasText).map((name) => path.join(atlasDir, name));
 		const hashKey = `${params.hashPrefix}${atlasPath}`;
-		const fileHash = [
-			ATLAS_VARIANTS_CACHE_VERSION,
-			await makeHash(atlasPath),
-			...pageHashes,
-			JSON.stringify(params.scales),
-			formats.join(),
-			imageToolVersion,
-		].join(':');
+		const { pngRgbBits } = params.option;
+		const fileHash = await makeImageHash(atlasPath, { scales: params.scales, formats, pages, pngRgbBits });
 		if (params.option.convertLog) console.log(atlasPath, filesHash[hashKey], fileHash);
 		if (filesHash[hashKey] === fileHash && expected.every((file) => existsSync(file))) return expected;
 		if (params.option.fileChangeLog) fileLog(`atlas variants "${atlasPath}" started`);
@@ -97,8 +88,7 @@ export async function processAtlasVariants(
 							page.width,
 							page.height,
 							pageFormats(formats, path.extname(page.target)),
-							page.pma,
-							page.regions
+							{ pma: page.pma, regions: page.regions, pngRgbBits }
 						)
 					)
 				);

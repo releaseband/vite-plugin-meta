@@ -2,10 +2,10 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { ATLAS_VARIANTS_CACHE_VERSION, type AtlasVariant, variantFileName } from './atlasVariants';
-import { makeHash } from './processes';
-import { getImageSize, imageToolVersion, pageFormats, resizeImage } from './resizeImage';
-import { Ext } from './types';
+import { type AtlasVariant, variantFileName } from './atlasVariants';
+import { makeImageHash } from './imageHash';
+import { getImageSize, pageFormats, resizeImage } from './resizeImage';
+import { Ext, type PngRgbBits } from './types';
 
 export const IMAGE_EXTENSIONS: ReadonlyArray<string> = [Ext.png, Ext.jpg, Ext.jpeg];
 
@@ -14,12 +14,13 @@ export type ImageVariantsParams = {
 	readonly outputDir: string;
 	readonly scales: ReadonlyArray<AtlasVariant>;
 	readonly formats: ReadonlyArray<Ext>;
+	readonly pngRgbBits?: PngRgbBits;
 	readonly filesHash: Record<string, string>;
 	readonly hashKey: string;
 };
 
 export async function processImageVariants(params: ImageVariantsParams): Promise<Array<string>> {
-	const { imagePath, outputDir, scales, formats, filesHash, hashKey } = params;
+	const { imagePath, outputDir, scales, formats, pngRgbBits, filesHash, hashKey } = params;
 	const imageName = path.basename(imagePath);
 	const ext = path.extname(imageName);
 	const pending = scales.filter(
@@ -33,13 +34,7 @@ export async function processImageVariants(params: ImageVariantsParams): Promise
 		pageFormats(formats, ext).map((format) => target.replace(new RegExp(`${ext}$`), format))
 	);
 
-	const fileHash = [
-		ATLAS_VARIANTS_CACHE_VERSION,
-		await makeHash(imagePath),
-		JSON.stringify(scales),
-		formats.join(),
-		imageToolVersion,
-	].join(':');
+	const fileHash = await makeImageHash(imagePath, { scales, formats, pngRgbBits });
 	if (filesHash[hashKey] === fileHash && expected.every((file) => existsSync(file))) return expected;
 
 	const { width, height } = await getImageSize(imagePath);
@@ -51,7 +46,8 @@ export async function processImageVariants(params: ImageVariantsParams): Promise
 				target,
 				Math.max(1, Math.round(width * variant.scale)),
 				Math.max(1, Math.round(height * variant.scale)),
-				pageFormats(formats, ext)
+				pageFormats(formats, ext),
+				{ pngRgbBits }
 			)
 		)
 	);

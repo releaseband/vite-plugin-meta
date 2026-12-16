@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { configSchema, type FileOptions, nonBlankStringSchema } from './types';
+import { configSchema, type FileOptions, nonBlankStringSchema, type OverrideOptions } from './types';
 
 function readOptions(root: string, configFile?: string): FileOptions {
 	if (configFile !== undefined && !nonBlankStringSchema.safeParse(configFile).success) {
@@ -31,11 +31,12 @@ const defined = <T extends object>(options: T) => {
 	return result;
 };
 
-export function resolveOptions(root: string, configFile: string | undefined, overrides: FileOptions) {
+export function resolveOptions(root: string, configFile: string | undefined, overrides: OverrideOptions) {
 	const options = readOptions(root, configFile);
 	return {
 		...options,
 		...defined(overrides),
+		pngRgbBits: options.pngRgbBits,
 		audioOptimization: { ...options.audioOptimization, ...defined(overrides.audioOptimization ?? {}) },
 	};
 }

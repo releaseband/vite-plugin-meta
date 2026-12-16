@@ -21,13 +21,14 @@ vi.mock('node:fs', async (importOriginal) => {
 // sharp does real image encoding, which isn't needed here — the thing under test is where
 // convertImage writes its output (the resourceCache key), not the image conversion itself.
 // clone() shares the parent's input by piping into it, mimicking sharp's own clone() semantics.
+vi.mock('../src/png', () => ({ convertPng: async (image: PassThrough) => image }));
 vi.mock('sharp', () => {
 	function factory() {
 		const source = new PassThrough();
 		Object.assign(source, {
 			clone: () => {
 				const cloned = new PassThrough();
-				Object.assign(cloned, { avif: () => cloned, webp: () => cloned, png: () => cloned });
+				Object.assign(cloned, { avif: () => cloned, webp: () => cloned });
 				source.pipe(cloned);
 				return cloned;
 			},

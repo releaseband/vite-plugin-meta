@@ -2,8 +2,9 @@ import { dirname, extname } from 'node:path';
 import sharp from 'sharp';
 
 import type { AtlasRegion } from './atlasVariants';
+import { encodePng } from './png';
 import { checkDir } from './processes';
-import { AVIF_QUALITY, Ext } from './types';
+import { AVIF_QUALITY, DEFAULT_PNG_RGB_BITS, Ext, FULL_PNG_RGB_BITS, type PngRgbBits } from './types';
 
 type RawImage = {
 	readonly data: Buffer;
@@ -11,10 +12,11 @@ type RawImage = {
 	readonly height: number;
 };
 
+const RGBA_CHANNELS = 4;
 const RESIZE_OPTIONS: sharp.ResizeOptions = { fit: 'fill', kernel: 'lanczos3' };
 
 function fromRaw({ data, width, height }: RawImage): sharp.Sharp {
-	return sharp(data, { raw: { width, height, channels: 4 } });
+	return sharp(data, { raw: { width, height, channels: RGBA_CHANNELS } });
 }
 
 async function resizeRaw(image: RawImage, width: number, height: number, pma: boolean): Promise<RawImage> {
@@ -69,14 +71,19 @@ async function resizeRegions(page: RawImage, source: RawImage, regions: Readonly
 	});
 }
 
+type ResizeOptions = {
+	pma?: boolean;
+	regions?: ReadonlyArray<AtlasRegion>;
+	pngRgbBits?: PngRgbBits;
+};
+
 export async function resizeImage(
 	imagePath: string,
 	outputPath: string,
 	width: number,
 	height: number,
 	formats: ReadonlyArray<Ext>,
-	pma = false,
-	regions: ReadonlyArray<AtlasRegion> = []
+	{ pma = false, regions = [], pngRgbBits = DEFAULT_PNG_RGB_BITS }: ResizeOptions = {}
 ): Promise<void> {
 	checkDir(dirname(outputPath));
 	const ext = extname(outputPath);
@@ -89,7 +96,10 @@ export async function resizeImage(
 		const encoders: Record<string, () => sharp.Sharp> = {
 			[Ext.avif]: () => resized.clone().avif({ lossless: false, quality: AVIF_QUALITY }),
 			[Ext.webp]: () => resized.clone().webp({ lossless: false }),
-			[Ext.png]: () => resized.clone().png({ palette: true, compressionLevel: 9 }),
+			[Ext.png]: () => {
+				const pixels = pngRgbBits === FULL_PNG_RGB_BITS ? page.data : Buffer.from(page.data);
+				return encodePng(pixels, { width, height, channels: RGBA_CHANNELS }, pngRgbBits, pma);
+			},
 			[Ext.jpg]: () => resized.clone().flatten().jpeg({ quality: 90 }),
 			[Ext.jpeg]: () => resized.clone().flatten().jpeg({ quality: 90 }),
 		};
@@ -105,8 +115,6 @@ export async function resizeImage(
 		throw new Error(`${resizeImage.name} ${imagePath} file error:\n${String(err)}`);
 	}
 }
-
-export const imageToolVersion = JSON.stringify(sharp.versions);
 
 export function pageFormats(formats: ReadonlyArray<Ext>, pageExt: string): ReadonlyArray<Ext> {
 	const ext = pageExt.toLowerCase();
