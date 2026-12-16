@@ -1,5 +1,13 @@
 # @releaseband/vite-plugin-meta
 
+## 0.9.0
+
+### Minor Changes
+
+- [#100](https://github.com/releaseband/vite-plugin-meta/pull/100) [`262c6c8`](https://github.com/releaseband/vite-plugin-meta/commit/262c6c8291f6b5e99b6387103deb6e87f0a58135) Thanks [@neymanushka](https://github.com/neymanushka)! - PNG output now defaults to RGB555 and preserves alpha precision. Set `pngRgbBits` to `5`, `6`, `7`, or `8` in the external JSON config to control RGB precision for images and generated variants, including atlas pages. Use `8` to skip RGB rounding. Originals matched by `losslessImages` always retain full RGB precision.
+
+  Image cache keys now include PNG precision, AVIF quality, and Sharp versions. The first conversion after upgrading rebuilds cached images and generated variants, including older `@sd` AVIF files encoded at quality 50.
+
 ## 0.8.0
 
 ### Minor Changes
