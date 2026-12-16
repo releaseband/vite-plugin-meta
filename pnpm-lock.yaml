@@ -15,6 +15,7 @@ specifiers:
   typescript: ^5.2.2
   vite: ^5.4.20
   vitest: ^2.1.9
+  zod: ^3.25.76
 
 dependencies:
   ffmpeg-static: 5.2.0
@@ -22,6 +23,7 @@ dependencies:
   ffprobe-static: 3.1.0
   picocolors: 1.0.0
   sharp: 0.33.2
+  zod: 3.25.76
 
 devDependencies:
   '@changesets/changelog-github': 0.5.1
@@ -3850,3 +3852,7 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
     dev: true
+
+  /zod/3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+    dev: false

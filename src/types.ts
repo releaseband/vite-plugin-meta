@@ -1,5 +1,7 @@
+import { z } from 'zod';
+
 export const MAX_ANIMATION_SIZE = 10_000_000;
-export const AVIF_QUALITY = { default: 85, sd: 50 } as const;
+export const AVIF_QUALITY = 85;
 
 export const enum Names {
 	metaConfigName = 'meta.json',
@@ -62,10 +64,6 @@ export type RequiredAudioOptimizationOptions = {
 	readonly [Key in keyof typeof defaultAudioOptimization]: WidenDefaultOption<(typeof defaultAudioOptimization)[Key]>;
 };
 
-export type AudioOptimizationOptions = {
-	readonly [Key in keyof RequiredAudioOptimizationOptions]?: RequiredAudioOptimizationOptions[Key];
-};
-
 export type MetaConfig = {
 	readonly prod: boolean;
 	readonly gameVersion: string;
@@ -74,23 +72,54 @@ export type MetaConfig = {
 	readonly video: VideoConfig;
 };
 
-export type MetaPluginOption = {
-	readonly version: string;
-	readonly metaConfigName: string;
-	readonly hashConfigName: string;
-	readonly storageDir: string;
-	readonly selectFilesLog?: boolean;
-	readonly filesHashLog?: boolean;
-	readonly convertLog?: boolean;
-	readonly optionLog?: boolean;
-	readonly publicLog?: boolean;
-	readonly fileChangeLog?: boolean;
-	readonly losslessImages?: string[];
-	readonly audioOptimization?: AudioOptimizationOptions;
-	readonly atlasVariants?: ReadonlyArray<string>;
-	readonly atlasVariantScales?: ReadonlyArray<{
-		readonly name: string;
-		readonly scale: number;
-	}>;
-	readonly exclude: ReadonlyArray<string>;
+export const nonBlankStringSchema = z.string().regex(/\S/, 'Expected a non-empty string');
+const stringList = z.array(nonBlankStringSchema).readonly();
+const finiteNumber = z.number().finite();
+
+export const atlasVariantScaleSchema = z.strictObject({
+	name: nonBlankStringSchema,
+	scale: z.number().gt(0).lt(1),
+});
+
+const audioOptimizationSchema = z.strictObject({
+	sampleRate: finiteNumber,
+	channels: finiteNumber,
+	mp3Quality: finiteNumber,
+	oggQuality: finiteNumber,
+	m4aBitrate: z.string().regex(/^\d+(?:\.\d+)?[kKmM]?$/),
+	m4aVbrQuality: finiteNumber,
+}).partial();
+
+export const configSchema = z.strictObject({
+	version: nonBlankStringSchema,
+	metaConfigName: nonBlankStringSchema,
+	hashConfigName: nonBlankStringSchema,
+	storageDir: nonBlankStringSchema,
+	publicDir: nonBlankStringSchema,
+	selectFilesLog: z.boolean(),
+	filesHashLog: z.boolean(),
+	convertLog: z.boolean(),
+	optionLog: z.boolean(),
+	publicLog: z.boolean(),
+	fileChangeLog: z.boolean(),
+	convert: z.boolean(),
+	audioDuration: z.boolean(),
+	losslessImages: stringList,
+	atlasVariants: stringList,
+	exclude: stringList,
+	atlasVariantScales: z.array(atlasVariantScaleSchema).readonly(),
+	audioOptimization: audioOptimizationSchema,
+}).partial();
+
+export type FileOptions = z.infer<typeof configSchema>;
+type MetaOptions = Omit<FileOptions, 'publicDir'>;
+export type AudioOptimizationOptions = z.infer<typeof audioOptimizationSchema>;
+
+export type MetaPluginConfig = MetaOptions & {
+	readonly configFile?: string;
 };
+
+type ConversionOptions = Omit<MetaOptions, 'convert' | 'audioDuration'>;
+type DefaultedOptions = 'version' | 'metaConfigName' | 'hashConfigName' | 'storageDir' | 'exclude';
+
+export type MetaPluginOption = Readonly<ConversionOptions & Required<Pick<ConversionOptions, DefaultedOptions>>>;

@@ -1,10 +1,6 @@
 import path from 'node:path';
 
-import { AVIF_QUALITY, Ext, SoundsConfig, TexturesConfig, TrackDuration, VideoCodecs, VideoConfig } from './types';
-
-export function getAvifQuality(texturePath: string) {
-	return path.parse(texturePath).name.toLowerCase().endsWith('@sd') ? AVIF_QUALITY.sd : AVIF_QUALITY.default;
-}
+import { Ext, SoundsConfig, TexturesConfig, TrackDuration, VideoCodecs, VideoConfig } from './types';
 
 export function createTexturesConfig(prod: boolean): TexturesConfig {
 	return { formats: prod ? [Ext.avif, Ext.png, Ext.webp] : [Ext.png] };
