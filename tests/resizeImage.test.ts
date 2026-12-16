@@ -27,7 +27,7 @@ describe('resizeImage', () => {
 			from: { x, y: 10, width: 6, height: 40 },
 			to: { x: x / 2, y: 5, width: 3, height: 20 },
 		}));
-		await resizeImage(input, output, 32, 32, [Ext.png], false, regions);
+		await resizeImage(input, output, 32, 32, [Ext.png], { regions });
 
 		const { data } = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 		const alphaAt = (x: number, y: number) => data[(y * 32 + x) * 4 + 3];

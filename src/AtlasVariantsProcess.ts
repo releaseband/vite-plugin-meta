@@ -71,6 +71,7 @@ export default class AtlasVariantsProcess {
 					outputDir: path.dirname(replaceRoot(imagePath, this.publicDir, this.root, path.sep)),
 					scales: this.scales,
 					formats: variantImageFormats,
+					pngRgbBits: this.option.pngRgbBits,
 					filesHash,
 					hashKey: `${HASH_PREFIX}${imagePath}`,
 				})

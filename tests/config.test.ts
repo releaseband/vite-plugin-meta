@@ -20,6 +20,14 @@ function expectLoadError(root: string, configFile?: string) {
 }
 
 describe('config file loading', () => {
+	it('takes PNG precision exclusively from the selected JSON file', () => {
+		const { root, write } = createProject();
+		write('custom.json', '{"pngRgbBits":7}');
+		const overrides = { convert: true, pngRgbBits: 6 };
+		expect(resolveOptions(root, 'custom.json', overrides).pngRgbBits).toBe(7);
+		expect(resolveOptions(root, undefined, overrides).pngRgbBits).toBeUndefined();
+	});
+
 	it('allows a missing implicit config but requires the same file when explicitly selected', () => {
 		const { root } = createProject();
 		expect(resolveOptions(root, undefined, { convert: false })).toMatchObject({ convert: false });
@@ -53,6 +61,7 @@ describe('config file loading', () => {
 			audioDuration: false,
 			exclude: ['текстуры/фон.png'],
 			losslessImages: ['public/background'],
+			pngRgbBits: 6,
 			atlasVariants: ['public/animations'],
 			atlasVariantScales: [{ name: 'sd', scale: 0.5 }],
 			audioOptimization: { m4aBitrate: '96k', mp3Quality: 0, channels: 2 },
@@ -86,6 +95,10 @@ describe('JSON schema errors', () => {
 		['{"convert":"false"}', ['convert'], 'invalid_type'],
 		['{"exclude":"one.png"}', ['exclude'], 'invalid_type'],
 		['{"losslessImages":["ok",""]}', ['losslessImages', 1], 'invalid_string'],
+		['{"pngRgbBits":4}', ['pngRgbBits'], 'invalid_union'],
+		['{"pngRgbBits":9}', ['pngRgbBits'], 'invalid_union'],
+		['{"pngRgbBits":6.5}', ['pngRgbBits'], 'invalid_union'],
+		['{"pngRgbBits":"7"}', ['pngRgbBits'], 'invalid_union'],
 		['{"atlasVariants":[false]}', ['atlasVariants', 0], 'invalid_type'],
 		['{"audioOptimization":null}', ['audioOptimization'], 'invalid_type'],
 		['{"audioOptimization":{"channels":"2"}}', ['audioOptimization', 'channels'], 'invalid_type'],

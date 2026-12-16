@@ -2,6 +2,16 @@ import { z } from 'zod';
 
 export const MAX_ANIMATION_SIZE = 10_000_000;
 export const AVIF_QUALITY = 85;
+export const DEFAULT_PNG_RGB_BITS = 5;
+export const FULL_PNG_RGB_BITS = 8;
+const pngRgbBitsSchema = z.union([
+	z.literal(DEFAULT_PNG_RGB_BITS),
+	z.literal(6),
+	z.literal(7),
+	z.literal(FULL_PNG_RGB_BITS),
+]);
+export type PngRgbBits = z.infer<typeof pngRgbBitsSchema>;
+export type ImageOptions = { isLossLess: boolean; pngRgbBits?: PngRgbBits };
 
 export const enum Names {
 	metaConfigName = 'meta.json',
@@ -90,7 +100,7 @@ const audioOptimizationSchema = z.strictObject({
 	m4aVbrQuality: finiteNumber,
 }).partial();
 
-export const configSchema = z.strictObject({
+const sharedOptionsSchema = z.strictObject({
 	version: nonBlankStringSchema,
 	metaConfigName: nonBlankStringSchema,
 	hashConfigName: nonBlankStringSchema,
@@ -111,15 +121,19 @@ export const configSchema = z.strictObject({
 	audioOptimization: audioOptimizationSchema,
 }).partial();
 
+export const configSchema = sharedOptionsSchema.extend({
+	pngRgbBits: pngRgbBitsSchema.optional(),
+});
+
+export type OverrideOptions = z.infer<typeof sharedOptionsSchema>;
 export type FileOptions = z.infer<typeof configSchema>;
-type MetaOptions = Omit<FileOptions, 'publicDir'>;
 export type AudioOptimizationOptions = z.infer<typeof audioOptimizationSchema>;
 
-export type MetaPluginConfig = MetaOptions & {
+export type MetaPluginConfig = Omit<OverrideOptions, 'publicDir'> & {
 	readonly configFile?: string;
 };
 
-type ConversionOptions = Omit<MetaOptions, 'convert' | 'audioDuration'>;
+type ConversionOptions = Omit<FileOptions, 'publicDir' | 'convert' | 'audioDuration'>;
 type DefaultedOptions = 'version' | 'metaConfigName' | 'hashConfigName' | 'storageDir' | 'exclude';
 
 export type MetaPluginOption = Readonly<ConversionOptions & Required<Pick<ConversionOptions, DefaultedOptions>>>;

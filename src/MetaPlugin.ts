@@ -17,8 +17,8 @@ import {
 } from './processes';
 import {
 	type AudioOptimizationOptions,
-	AVIF_QUALITY,
 	defaultAudioOptimization,
+	DEFAULT_PNG_RGB_BITS,
 	Ext,
 	MAX_ANIMATION_SIZE,
 	MetaPluginOption,
@@ -27,6 +27,7 @@ import {
 	VideoCodecs,
 } from './types';
 import { createSoundsConfig, createTexturesConfig, createVideoConfig, getBasePath, replaceRoot } from './helpers';
+import { makeImageHash } from './imageHash';
 import { fileLog } from './utils';
 import AtlasVariantsProcess from './AtlasVariantsProcess';
 import { defaultAtlasVariants } from './atlasVariants';
@@ -97,6 +98,7 @@ export default class MetaPlugin {
 			publicLog: option.publicLog,
 			fileChangeLog: option.fileChangeLog,
 			losslessImages: option.losslessImages,
+			pngRgbBits: option.pngRgbBits ?? DEFAULT_PNG_RGB_BITS,
 			audioOptimization,
 			atlasVariants: option.atlasVariants,
 			atlasVariantScales: option.atlasVariantScales ?? defaultAtlasVariants,
@@ -169,11 +171,12 @@ export default class MetaPlugin {
 			try {
 				const forwardSepImagePath = imagePath.replace(/\\/g, '/');
 				const isLossLess = patterns.some((pattern) => pattern.test(forwardSepImagePath));
-				const fileHash = `${await makeHash(imagePath)}:${isLossLess ? 'lossless' : AVIF_QUALITY}`;
+				const options = { isLossLess, pngRgbBits: this.option.pngRgbBits };
+				const fileHash = await makeImageHash(imagePath, options);
 				if (this.option.convertLog) console.log(imagePath, this.filesHash[imagePath], fileHash);
 				if (this.filesHash[imagePath] === fileHash) return;
 				if (this.option.fileChangeLog) fileLog(`file conversion "${imagePath}" started`);
-				await convertImage(imagePath, this.publicDir, this.option.storageDir, isLossLess);
+				await convertImage(imagePath, this.publicDir, this.option.storageDir, options);
 				if (this.option.fileChangeLog) fileLog('add', imagePath);
 				this.filesHash[imagePath] = fileHash;
 			} catch (err) {
