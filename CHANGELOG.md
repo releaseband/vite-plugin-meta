@@ -1,5 +1,15 @@
 # @releaseband/vite-plugin-meta
 
+## 0.8.0
+
+### Minor Changes
+
+- [#98](https://github.com/releaseband/vite-plugin-meta/pull/98) [`8a01562`](https://github.com/releaseband/vite-plugin-meta/commit/8a01562c78b6be16ba2f045d68fee0d1bb47f0cc) Thanks [@neymanushka](https://github.com/neymanushka)! - The Vite plugin and `file-convert` now automatically load shared settings from `meta.config.json`. To use a different file, pass `metaPlugin({ configFile: 'custom.json' })` or run `file-convert --configFile custom.json`. Explicit plugin options and CLI flags take precedence over JSON settings.
+
+  The Vite plugin now prioritizes `GAME_VERSION` over the version supplied in plugin options or JSON.
+
+  Use AVIF quality 85 for all lossy textures, including `@sd` variants.
+
 ## 0.7.3
 
 ### Patch Changes
