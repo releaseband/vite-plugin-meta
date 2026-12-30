@@ -4,6 +4,7 @@ import process from 'node:process';
 import { Logger, PluginOption } from 'vite';
 
 import { isVariantRequest, variantContentType } from './devVariants';
+import { watchVariants } from './devWatcher';
 import MetaPlugin from './MetaPlugin';
 import { buildError, errorStack, greenText, redText } from './utils';
 import { resolveOptions } from './config';
@@ -28,12 +29,16 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 	let convert: boolean;
 	let audioDuration: boolean;
 	let config: PluginConfig;
+	let folders: readonly string[] = [];
+	let watcher: ReturnType<typeof watchVariants> | undefined;
+	let startWatching: (() => void) | undefined;
 
 	return {
 		name: 'vite-plugin-meta',
 		configResolved(viteConfig) {
 			const { configFile, ...overrides } = pluginConfig;
 			const options = resolveOptions(viteConfig.root, configFile, overrides);
+			folders = options.atlasVariants ?? [];
 			const version = process.env['GAME_VERSION'] ?? options.version;
 			convert = options.convert ?? true;
 			audioDuration = options.audioDuration ?? true;
@@ -58,26 +63,41 @@ const metaPlugin = (pluginConfig: MetaPluginConfig = {}): PluginOption => {
 				if (problems.length) config.logger.warn(`atlas variants check:\n${problems.join('\n')}`);
 			} catch (err) {
 				config.logger.error(createError(err));
+			} finally {
+				startWatching?.();
 			}
 		},
 
 		configureServer(server) {
-			server.middlewares.use((req, res, next) => {
-				const pathname = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
-				if (!isVariantRequest(pathname)) return next();
-				const base = config.base.startsWith('/') ? config.base : '/';
-				const relativePath = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.slice(1);
-				const filePath = plugin.resolveVariantPath(relativePath);
-				if (!filePath || !existsSync(filePath)) return next();
-				res.setHeader('Content-Type', variantContentType(filePath));
-				res.setHeader('Content-Length', statSync(filePath).size);
-				createReadStream(filePath).pipe(res);
+			startWatching = () => {
+				if (!folders.length || watcher) return;
+				watcher = watchVariants(server, config.publicDir, folders, () => {
+					return plugin.devVariantsProcess(config.publicDir);
+				});
+			};
+			server.middlewares.use(async (req, res, next) => {
+				try {
+					const pathname = decodeURIComponent((req.url ?? '').split('?')[0] ?? '');
+					if (!isVariantRequest(pathname)) return next();
+					await watcher?.ready();
+					const base = config.base.startsWith('/') ? config.base : '/';
+					const relativePath = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.slice(1);
+					const filePath = plugin.resolveVariantPath(relativePath);
+					if (!filePath || !existsSync(filePath)) return next();
+					res.setHeader('Content-Type', variantContentType(filePath));
+					res.setHeader('Content-Length', statSync(filePath).size);
+					createReadStream(filePath).on('error', next).pipe(res);
+				} catch (error) {
+					next(error);
+				}
 			});
 		},
 
 		async buildEnd() {
 			if (config.command === 'build') return;
 			try {
+				await watcher?.close();
+				watcher = undefined;
 				await plugin.removeConfig();
 			} catch (err) {
 				config.logger.error(createError(err));
